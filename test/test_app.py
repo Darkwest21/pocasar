@@ -12,18 +12,20 @@ def fc(off=3600):
       "hourly": {"time": [MID + k*3600 for k in range(n)], "temperature_2m": [round(3*math.sin(k/4), 1) for k in range(n)],
                  "precipitation_probability": [k % 101 for k in range(n)], "weather_code": [[0,2,3,45,61,73,95][k % 7] for k in range(n)], "is_day": [int(8 <= k % 24 < 16) for k in range(n)]},
       "daily": {"time": [MID + k*86400 for k in range(7)], "weather_code": [61,3,0,0,2,73,45], "temperature_2m_max": [4,3,2,1,3,-10,0], "temperature_2m_min": [0,-1,-4,-5,-12,-15,-3], "precipitation_probability_max": [70,30,5,0,100,None,20]}}
-BR = """window.CALLS=[];window.PocasarApp=new Proxy({},{get:(t,k)=>(...a)=>{CALLS.push([k,...a]);if(k==='version')return 3;if(k==='notifOk')return true;if(k==='nativeLog')return 'log';if(k==='locate')setTimeout(()=>pocLoc({lat:50.087,lon:14.42,name:'Praha'}),20)}});"""
+BR = """window.CALLS=[];window.PocasarApp=new Proxy({},{get:(t,k)=>(...a)=>{CALLS.push([k,...a]);if(k==='version')return 3;if(k==='notifOk')return true;if(k==='nativeLog')return 'log';if(k==='latest')setTimeout(()=>pocTag(5),20);if(k==='locate')setTimeout(()=>pocLoc({lat:50.087,lon:14.42,name:'Praha'}),20)}});"""
 with sync_playwright() as p:
     b = p.chromium.launch()
     x = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1.5, timezone_id="Europe/Prague", locale="cs-CZ")
-    st = {"ok": True, "tag": "apk-3"}
+    st = {"ok": True, "tag": "apk-3", "code": 200, "gh": 200, "n": 0}
     def r(route):
         u = route.request.url
         if not st["ok"]: return route.abort()
         H = {"Access-Control-Allow-Origin": "*"}
-        if "/v1/forecast" in u: return route.fulfill(json=fc(), headers=H)
+        if "/v1/forecast" in u:
+            st["n"] += 1
+            return route.fulfill(json=fc(), headers=H, status=st["code"])
         if "/v1/search" in u: return route.fulfill(json={"results": [{"name": "Zlín", "latitude": 49.22, "longitude": 17.66, "admin1": "Zlínský kraj", "country": "Česko"}]}, headers=H)
-        if "api.github.com" in u: return route.fulfill(json={"tag_name": st["tag"], "assets": [{"name": "pocasar.apk", "size": 2200000, "browser_download_url": "https://github.com/Darkwest21/pocasar/releases/download/apk-4/pocasar.apk"}]}, headers=H)
+        if "api.github.com" in u: return route.fulfill(status=st["gh"], json={"tag_name": st["tag"], "assets": [{"name": "pocasar.apk", "size": 2200000, "browser_download_url": "https://github.com/Darkwest21/pocasar/releases/download/apk-4/pocasar.apk"}]}, headers=H)
         return route.continue_()
     x.route(re.compile("^https:"), r)
     x.route(re.compile("^http://app/"), lambda q: q.fulfill(path=ROOT / q.request.url.split("/")[-1]))
@@ -45,9 +47,35 @@ with sync_playwright() as p:
     shot("1-home")
     c = g.evaluate("CALLS.filter(c=>c[0]==='saved')"); assert c and c[-1][1:3] == ["49.22", "17.66"] and json.loads(c[-1][3])["hourly"]
     # poloha
-    g.click(".place"); g.click("text=Použít moji polohu"); g.wait_for_timeout(100); g.clock.run_for(100); g.wait_for_selector("text=Praha"); g.wait_for_selector(".t")
+    g.click(".place"); g.click("text=Použít moji polohu"); g.wait_for_timeout(100); g.clock.run_for(100); g.wait_for_selector(".chip >> text=Praha"); g.wait_for_selector(".t")
+    # víc míst: přepínání nestahuje znovu, widget drží hvězdičku
+    SEL = lambda: g.inner_text(".chip[aria-pressed=true]")
+    LAST = lambda: g.evaluate("CALLS.filter(c=>c[0]==='saved').pop().slice(1,3).join()")
+    assert SEL() == "Praha" and LAST() == "49.22,17.66" and st["n"] == 2, (SEL(), LAST(), st)
+    shot("9-places-home")
+    for _ in range(20): g.click(".chip >> text=Zlín"); g.click(".chip >> text=Praha")
+    SW = "([a,b,q])=>{const e=document.querySelector(q),t=x=>new Touch({identifier:1,target:e,clientX:x,clientY:300});e.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,touches:[t(a)],changedTouches:[t(a)]}));e.dispatchEvent(new TouchEvent('touchend',{bubbles:true,touches:[],changedTouches:[t(b)]}))}"
+    g.evaluate(SW, [100, 300, ".hero"]); assert SEL() == "Zlín"
+    g.evaluate(SW, [300, 100, ".hrs"]); assert SEL() == "Zlín"
+    g.evaluate(SW, [300, 100, ".hero"]); assert SEL() == "Praha"
+    g.evaluate(SW, [300, 100, ".hero"]); assert SEL() == "Praha"
+    # brzda: divoké klepání na obnovit
+    for _ in range(15): g.click(".foot")
+    assert st["n"] == 2 and "znovu za" in T(".foot"), st
+    g.clock.run_for(61000); g.wait_for_timeout(50); assert "obnovit" in T(".foot"); g.click(".foot"); g.wait_for_timeout(100); assert st["n"] == 3, st
+    # správa míst
+    g.click("[aria-label='Přidat nebo upravit místa']"); shot("10-places"); g.click("[aria-label='Pro widget a ráno: Praha']"); assert LAST() == "50.09,14.42", LAST()
+    g.click("[aria-label='Smazat Zlín']"); assert g.locator(".nm").count() == 1 and g.locator("[aria-label^=Smazat]").count() == 0
+    # poloha o kousek vedle nic nestahuje, o kus dál ano
+    n = st["n"]; g.evaluate("pocLoc({lat:50.095,lon:14.43,name:'Praha'})"); g.wait_for_timeout(80); assert st["n"] == n
+    g.evaluate("pocLoc({lat:50.4,lon:14.42,name:'Kralupy'})"); g.wait_for_timeout(120); assert st["n"] == n + 1 and LAST() == "50.4,14.42"
+    g.evaluate("pocLoc({lat:50.087,lon:14.42,name:'Praha'})"); g.wait_for_timeout(120)
+    # strop 8 míst
+    assert g.evaluate("(()=>{for(let i=0;i<12;i++)addPlace(40+i,10,'M'+i,false);const n=S.places.length;while(S.places.length>1)delPlace(1);return n})()") == 8
+    assert g.evaluate("Object.keys(S.cache).length") == 1
+    g.evaluate("go('home')")
     # nastavení, vzhled, widget
-    g.click("[aria-label=Nastavení]"); shot("2-set"); g.click("text=Světlý"); assert g.evaluate("document.documentElement.dataset.t") == "light"; shot("3-set-light")
+    g.click("[aria-label^=Nastavení]"); shot("2-set"); g.click("text=Světlý"); assert g.evaluate("document.documentElement.dataset.t") == "light"; shot("3-set-light")
     g.click("text=Přidat na plochu"); shot("4-widget"); g.click("text=Malý 2×2"); g.click("button:text-is('Průhledné')")
     assert g.evaluate("CALLS.some(c=>c[0]==='addWidget'&&c[1]==='small')&&CALLS.some(c=>c[0]==='widgetLook'&&c[2]===40)")
     assert g.evaluate("pocBack()") is True; g.click("[aria-label='Co je nového']"); assert "První verze" in T(); g.evaluate("pocBack()")
@@ -60,12 +88,25 @@ with sync_playwright() as p:
     # aktualizace
     g.clock.run_for(61000); g.click("[aria-label='Zkontrolovat aktualizaci']"); g.wait_for_selector("text=Máš nejnovější verzi")
     st["tag"] = "apk-4"; g.clock.run_for(61000); g.click("[aria-label='Zkontrolovat aktualizaci']"); g.wait_for_selector("text=nová verze 4"); shot("5-update")
-    g.evaluate("pocBack()"); assert "nová verze 4" in T(); shot("6-home-update"); g.click("text=Později"); assert "nová verze" not in T()
-    g.click("[aria-label=Nastavení]"); g.click("text=Stáhnout a aktualizovat"); assert g.evaluate("CALLS.some(c=>c[0]==='installUpdate'&&c[1].endsWith('apk-4/pocasar.apk'))")
-    g.evaluate("pocUpd('Stahuji novou verzi… 40 %')"); assert "40 %" in T("#updM"); g.evaluate("pocBack()")
+    g.evaluate("pocBack()"); assert "nová verze 4" in T() and g.locator(".dot").count() == 1; shot("6-home-update"); g.click("text=Později"); assert "nová verze" not in T()
+    g.click("[aria-label^=Nastavení]"); g.click("text=Stáhnout a aktualizovat"); assert g.evaluate("CALLS.some(c=>c[0]==='installUpdate'&&c[1].endsWith('apk-4/pocasar.apk'))")
+    g.evaluate("pocUpd('Stahuji novou verzi… 40 %')"); assert "40 %" in T("#updM") and "40 %" in T("#updB") and g.is_disabled("#updB")
+    g.evaluate("pocUpd('Staženo. Otevírám Stažené soubory')"); assert T("#updB") == "Nainstalovat" and g.is_enabled("#updB")
+    # GitHub API odmítne: číslo verze přijde záložní cestou a API má pauzu
+    st["gh"] = 403; g.clock.run_for(61000); g.click("[aria-label='Zkontrolovat aktualizaci']"); g.wait_for_timeout(100); g.clock.run_for(100); g.wait_for_selector("text=nová verze 5")
+    assert g.evaluate("S.upd.url").endswith("/apk-5/pocasar.apk") and g.evaluate("S.updRL>Date.now()") and "Znovu to půjde za" in T("#ucd"); shot("11-upd")
+    g.click("[aria-label='Zkontrolovat aktualizaci']"); assert "Právě zkontrolováno" in T(); g.evaluate("pocBack()"); g.click("text=Později")
     assert g.evaluate("pocBack()") is False
     # bez internetu zůstane poslední předpověď a přizná stáří
-    st["ok"] = False; g.click(".foot"); g.wait_for_selector("text=Ukazuju poslední předpověď"); assert g.is_visible(".t"); shot("7-offline")
+    g.clock.run_for(61000); st["ok"] = False; g.click(".foot"); g.wait_for_selector("text=Ukazuju poslední předpověď"); assert g.is_visible(".t"); shot("7-offline")
+    # server odmítne (429): půl hodiny ani jeden dotaz, widget dostane pauzu taky
+    st["ok"] = True; st["code"] = 429; g.clock.run_for(11000); g.click(".foot"); g.wait_for_selector("text=dává pauzu"); n = st["n"]
+    assert g.evaluate("CALLS.some(c=>c[0]==='pause'&&c[1]===30)")
+    for _ in range(25): g.clock.run_for(61000); g.click(".foot")
+    assert st["n"] == n, (st["n"], n)
+    st["code"] = 200; g.clock.run_for(420000); g.wait_for_timeout(150); assert "pauzu" not in T() and st["n"] == n + 1, (st["n"], n)
+    # strop dotazů za 10 minut
+    n = st["n"]; g.evaluate("(async()=>{for(let i=0;i<60;i++)await load({lat:i,lon:1,name:'x'})})()"); g.wait_for_timeout(1500); assert st["n"] - n <= 30, st["n"] - n
     # pravidla výpočtu na náhodných časech
     bad = g.evaluate("""j=>{const o=[];for(let n=0;n<500;n++){const now=j.hourly.time[0]+Math.random()*165*3600,v=view(j,now),i=Math.floor((now-j.hourly.time[0])/3600);
       if(v.rain!==v.hours[0].p)o.push('rain '+now);if(v.rain!==j.hourly.precipitation_probability[i+2]+' %')o.push('idx '+now);if(v.days.length>6||v.hours.length>48)o.push('len')}
@@ -73,5 +114,12 @@ with sync_playwright() as p:
     assert not bad, bad[:5]
     for w in (320, 360, 430):
         g.set_viewport_size({"width": w, "height": 740}); assert g.evaluate("document.documentElement.scrollWidth<=innerWidth"), w
+    # přechod z verze 1.0: jedno místo se nesmí ztratit
+    y = x.new_page(); y.on("pageerror", lambda e: errs.append(str(e))); y.clock.install(time=NOW)
+    y.add_init_script("localStorage.setItem('pocasar',JSON.stringify(%s))" % json.dumps({"place": {"lat": 49.22, "lon": 17.66, "name": "Zlín"}, "gps": False, "data": fc(), "at": NOW * 1000 - 60000, "theme": "light", "nAsk": 1, "updAuto": 0}))
+    n = st["n"]; y.goto("http://app/index.html"); y.wait_for_selector(".t"); assert "Zlín" in y.inner_text(".place") and st["n"] == n
+    assert "Nové ve verzi" in y.inner_text("#app") and y.evaluate("document.documentElement.dataset.t") == "light"
+    if OUT: y.screenshot(path=OUT / "12-news.png")
+    y.click("text=Rozumím"); assert "Nové ve verzi" not in y.inner_text("#app")
     assert not errs, errs
     print("OK")

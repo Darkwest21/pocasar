@@ -20,6 +20,10 @@ class AlertReceiver : BroadcastReceiver() {
         val app = c.applicationContext
         if (i.action != Alerts.FIRE) {
             // restart telefonu, nová verze, změna času
+            if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                Widgets.draw(app)
+                try { Alerts.show(app, "Počasář je aktualizovaný", "Klepni a otevři novou verzi", 9) } catch (e: Exception) { }
+            }
             Alerts.schedule(app, i.action == Intent.ACTION_TIME_CHANGED || i.action == Intent.ACTION_TIMEZONE_CHANGED)
             return
         }
@@ -123,13 +127,14 @@ object Alerts {
         return Pair(titles.joinToString(" · "), lines.joinToString("\n"))
     }
 
-    fun show(c: Context, title: String, body: String) {
+    fun show(c: Context, title: String, body: String, id: Int = 7) {
         val nm = c.getSystemService(NotificationManager::class.java) ?: return
-        nm.createNotificationChannel(NotificationChannel("rano", "Ranní upozornění", NotificationManager.IMPORTANCE_DEFAULT))
+        val ch = if (id == 9) "upd" else "rano"
+        nm.createNotificationChannel(NotificationChannel(ch, if (id == 9) "Aktualizace" else "Ranní upozornění", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(c, 8,
             Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        nm.notify(7, Notification.Builder(c, "rano").setSmallIcon(R.drawable.wd_rain).setColor(0xFF35624F.toInt())
+        nm.notify(id, Notification.Builder(c, ch).setSmallIcon(R.drawable.wd_rain).setColor(0xFF35624F.toInt())
             .setContentTitle(title).setContentText(body.replace("\n", " ")).setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(open).setAutoCancel(true).build())
     }

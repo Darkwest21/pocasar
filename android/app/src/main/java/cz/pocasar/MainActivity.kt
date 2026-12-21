@@ -32,6 +32,8 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 
 class MainActivity : Activity() {
@@ -43,13 +45,40 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun version(): Int = myVersion().toInt()
 
-        /* místo a poslední předpověď pro widget */
+        /* hlavní místo a jeho poslední předpověď pro widget a ranní upozornění (prázdný text = zatím nejsou data) */
         @JavascriptInterface
-        fun saved(lat: String, lon: String, json: String) {
+        fun saved(lat: String, lon: String, json: String, at: String) {
             val c = applicationContext
-            Weather.prefs(c).edit().putString("lat", lat).putString("lon", lon).commit()
-            Weather.save(c, json)
+            val p = Weather.prefs(c)
+            val t = at.toLongOrNull() ?: 0L
+            val same = p.getString("lat", null) == lat && p.getString("lon", null) == lon
+            if (same && p.getLong("at", 0L) >= t && p.getString("data", null) != null) return
+            if (!same) p.edit().putString("lat", lat).putString("lon", lon).remove("data").putLong("at", 0L).putLong("try", 0L).commit()
+            if (json.isNotEmpty()) Weather.save(c, json, t)
             Widgets.draw(c)
+        }
+
+        /* server odmítl další dotazy: pauza platí i pro widget */
+        @JavascriptInterface
+        fun pause(minutes: Int) {
+            Weather.prefs(applicationContext).edit().putLong("pause", System.currentTimeMillis() + minutes * 60_000L).commit()
+        }
+
+        /* záložní kontrola verze bez GitHub API (to má limit dotazů): číslo je v přesměrování */
+        @JavascriptInterface
+        fun latest() {
+            Thread {
+                var n = 0
+                var con: HttpURLConnection? = null
+                try {
+                    con = URL("https://github.com/Darkwest21/pocasar/releases/latest").openConnection() as HttpURLConnection
+                    con.instanceFollowRedirects = false
+                    con.connectTimeout = 8000
+                    con.readTimeout = 8000
+                    n = Regex("apk-(\\d+)").find(con.getHeaderField("Location") ?: "")?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                } catch (e: Exception) { Log.add(this@MainActivity, "verze: " + e) } finally { con?.disconnect() }
+                js("window.pocTag&&pocTag($n)")
+            }.start()
         }
 
         @JavascriptInterface

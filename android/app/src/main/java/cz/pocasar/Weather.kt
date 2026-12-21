@@ -27,22 +27,31 @@ object Weather {
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
         "&timezone=auto&timeformat=unixtime&forecast_days=7"
 
-    fun save(c: Context, json: String) {
-        prefs(c).edit().putString("data", json).putLong("at", System.currentTimeMillis()).commit()
+    fun save(c: Context, json: String, at: Long = System.currentTimeMillis()) {
+        prefs(c).edit().putString("data", json).putLong("at", at).commit()
     }
 
-    /* Stáhne předpověď, pokud je uložená starší než maxAge. Volat mimo hlavní vlákno. */
+    /* Smí se teď stahovat? Pauza po odmítnutí serverem platí vždy, mezi pokusy aspoň minuta. */
+    fun allowed(now: Long, pauseUntil: Long, lastTry: Long): Boolean = now >= pauseUntil && (now - lastTry >= 60_000L || now < lastTry)
+
+    /* Stáhne předpověď, pokud je uložená starší než maxAge. Volat mimo hlavní vlákno.
+       Najednou běží jen jedno stahování, takže tři widgety neudělají tři dotazy. */
+    @Synchronized
     fun refresh(c: Context, maxAge: Long): Boolean {
         val p = prefs(c)
         val lat = p.getString("lat", null) ?: return false
         val lon = p.getString("lon", null) ?: return false
         val age = System.currentTimeMillis() - p.getLong("at", 0L)
         if (age in 0 until maxAge) return false
+        val t0 = System.currentTimeMillis()
+        if (!allowed(t0, p.getLong("pause", 0L), p.getLong("try", 0L))) return false
+        p.edit().putLong("try", t0).commit()
         var con: HttpURLConnection? = null
         return try {
             con = URL(url(lat, lon)).openConnection() as HttpURLConnection
             con.connectTimeout = 4000
             con.readTimeout = 4000
+            if (con.responseCode == 429) p.edit().putLong("pause", t0 + 30 * 60_000L).commit()
             if (con.responseCode != 200) throw Exception("HTTP " + con.responseCode)
             val t = con.inputStream.bufferedReader().use { it.readText() }
             JSONObject(t).getJSONObject("hourly")
