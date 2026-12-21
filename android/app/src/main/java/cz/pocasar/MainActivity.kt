@@ -141,6 +141,15 @@ class MainActivity : Activity() {
             } catch (e: Exception) { Log.add(this@MainActivity, "zkouška upozornění: " + e) }
         }
 
+        /* srážky ve widgetu: 0 = teď, 1 = za hodinu, … */
+        @JavascriptInterface
+        fun rainAt(hours: Int) {
+            val p = Weather.prefs(applicationContext)
+            if (p.getInt("rOff", 1) == hours) return
+            p.edit().putInt("rOff", hours).commit()
+            Widgets.draw(applicationContext)
+        }
+
         @JavascriptInterface
         fun addWidget(which: String) {
             val cls = when (which) { "small" -> WidgetSmall::class.java; "strip" -> WidgetStrip::class.java; else -> WidgetBig::class.java }

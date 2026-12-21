@@ -76,6 +76,9 @@ object Weather {
         else -> "cloud"
     }
 
+    /* na kdy se ukazují srážky; stejné popisky má index.html */
+    fun soon(n: Int): String = when (n) { 0 -> "teď"; 1 -> "za hodinu"; in 2..4 -> "za $n hodiny"; else -> "za $n hodin" }
+
     private fun deg(v: Double): String = if (v.isNaN()) "–" else v.roundToInt().toString().replace('-', '−') + "°"
     private fun num(a: JSONArray, i: Int): Double = if (i < 0 || i >= a.length() || a.isNull(i)) Double.NaN else a.optDouble(i)
 
@@ -94,13 +97,14 @@ object Weather {
             val temp = if (fresh) cur.getDouble("temperature_2m") else num(temps, i)
             val code = if (fresh) cur.getInt("weather_code") else h.getJSONArray("weather_code").optInt(i, 3)
             val day = (if (fresh) cur.optInt("is_day", 1) else h.getJSONArray("is_day").optInt(i, 1)) == 1
-            // pravděpodobnost u času T platí pro hodinu PŘED T: hodina, ve které bude „za hodinu“, má index i+2
-            val r = num(h.getJSONArray("precipitation_probability"), i + 2)
+            // pravděpodobnost u času T platí pro hodinu PŘED T: právě běžící hodina má index i+1, „za hodinu“ i+2
+            val shift = prefs(c).getInt("rOff", 1).coerceIn(0, 12)
+            val r = num(h.getJSONArray("precipitation_probability"), i + 1 + shift)
             val at = prefs(c).getLong("at", 0L)
             val zone = try { ZoneId.of(j.getString("timezone")) } catch (e: Exception) { ZoneOffset.UTC }
             val note = if (nowMs - at > 3 * 3600_000L)
                 "z " + DateTimeFormatter.ofPattern("d.M. H:mm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(at))
-            else "za hodinu"
+            else soon(shift)
             val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
             val off = j.optLong("utc_offset_seconds", 0L)
             val d = j.getJSONObject("daily")

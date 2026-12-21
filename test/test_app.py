@@ -75,7 +75,15 @@ with sync_playwright() as p:
     assert g.evaluate("Object.keys(S.cache).length") == 1
     g.evaluate("go('home')")
     # nastavení, vzhled, widget
-    g.click("[aria-label^=Nastavení]"); shot("2-set"); g.click("text=Světlý"); assert g.evaluate("document.documentElement.dataset.t") == "light"; shot("3-set-light")
+    g.click("[aria-label^=Nastavení]"); shot("2-set"); 
+    # srážky na zvolený čas: teď = běžící hodina 22–23 = index 23
+    for lab, txt, val in (("Teď", "Srážky teď", 23), ("Za 2 h", "Srážky za 2 hodiny", 25), ("Za 3 h", "Srážky za 3 hodiny", 26), ("Za 6 h", "Srážky za 6 hodin", 29), ("Za 1 h", "Srážky za hodinu", 24)):
+        g.click(f".seg >> text='{lab}'"); g.evaluate("go('home')"); assert txt in T(".rain") and T(".rain b").replace("\u00a0", " ") == f"{val} %", (lab, T(".rain")); g.evaluate("go('set')")
+    assert g.evaluate("CALLS.filter(c=>c[0]==='rainAt').pop()[1]") == 1
+    # text nejde označit, v políčkách ano
+    assert g.evaluate("getComputedStyle(document.querySelector('h1')).userSelect") == "none"
+    g.evaluate("go('place')"); assert g.evaluate("getComputedStyle(document.querySelector('#q')).userSelect") == "text"; g.evaluate("go('set')")
+    g.click("text=Světlý"); assert g.evaluate("document.documentElement.dataset.t") == "light"; shot("3-set-light")
     g.click("text=Přidat na plochu"); shot("4-widget"); g.click("text=Malý 2×2"); g.click("button:text-is('Průhledné')")
     assert g.evaluate("CALLS.some(c=>c[0]==='addWidget'&&c[1]==='small')&&CALLS.some(c=>c[0]==='widgetLook'&&c[2]===40)")
     assert g.evaluate("pocBack()") is True; g.click("[aria-label='Co je nového']"); assert "První verze" in T(); g.evaluate("pocBack()")
