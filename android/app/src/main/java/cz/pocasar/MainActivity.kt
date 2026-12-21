@@ -141,6 +141,10 @@ class MainActivity : Activity() {
             } catch (e: Exception) { Log.add(this@MainActivity, "zkouška upozornění: " + e) }
         }
 
+        /* historie předpovědí, kterou na pozadí nasbíral widget */
+        @JavascriptInterface
+        fun hist(): String = Weather.prefs(applicationContext).getString("hist", null) ?: "{}"
+
         /* srážky ve widgetu: 0 = teď, 1 = za hodinu, … */
         @JavascriptInterface
         fun rainAt(hours: Int) {
@@ -398,6 +402,12 @@ class MainActivity : Activity() {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { doBack() }
         }
         web.loadUrl(START_URL)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // otevřením appky je oznámení vyřízené
+        try { getSystemService(NotificationManager::class.java)?.cancelAll() } catch (e: Exception) { }
     }
 
     private fun doBack() {

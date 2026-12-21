@@ -25,10 +25,39 @@ object Weather {
         "&current=temperature_2m,apparent_temperature,weather_code,is_day" +
         "&hourly=temperature_2m,precipitation_probability,weather_code,is_day,wind_gusts_10m" +
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
-        "&timezone=auto&timeformat=unixtime&forecast_days=7"
+        "&timezone=auto&timeformat=unixtime&forecast_days=8"
 
     fun save(c: Context, json: String, at: Long = System.currentTimeMillis()) {
         prefs(c).edit().putString("data", json).putLong("at", at).commit()
+        remember(c, json, at)
+    }
+
+    /* Vývoj předpovědi: pro každý budoucí den si pamatuje poslední předpověď z každého dne, kdy se stahovalo.
+       {"lat,lon": {"2026-12-24": {"2026-12-22": "max;min;srážky"}}} */
+    fun remember(c: Context, json: String, at: Long) {
+        try {
+            val p = prefs(c)
+            val j = JSONObject(json)
+            val zone = try { ZoneId.of(j.getString("timezone")) } catch (e: Exception) { ZoneOffset.UTC }
+            val made = Instant.ofEpochMilli(at).atZone(zone).toLocalDate().toString()
+            val off = j.optLong("utc_offset_seconds", 0L)
+            val d = j.getJSONObject("daily")
+            val time = d.getJSONArray("time")
+            val key = p.getString("lat", "") + "," + p.getString("lon", "")
+            val all = JSONObject(p.getString("hist", null) ?: "{}")
+            val place = all.optJSONObject(key) ?: JSONObject()
+            for (k in place.keys().asSequence().toList()) if (k < made) place.remove(k)
+            for (k in 0 until time.length()) {
+                val date = Instant.ofEpochSecond(time.getLong(k) + off).atZone(ZoneOffset.UTC).toLocalDate().toString()
+                if (date < made) continue
+                val day = place.optJSONObject(date) ?: JSONObject()
+                day.put(made, listOf("temperature_2m_max", "temperature_2m_min", "precipitation_probability_max")
+                    .joinToString(";") { n -> num(d.getJSONArray(n), k).let { if (it.isNaN()) "" else it.toString() } })
+                place.put(date, day)
+            }
+            // jiná místa si drží appka sama, tady stačí to hlavní
+            p.edit().putString("hist", JSONObject().put(key, place).toString()).commit()
+        } catch (e: Exception) { Log.add(c, "vývoj: " + e) }
     }
 
     /* Smí se teď stahovat? Pauza po odmítnutí serverem platí vždy, mezi pokusy aspoň minuta. */

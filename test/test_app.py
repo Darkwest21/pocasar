@@ -12,7 +12,7 @@ def fc(off=3600):
       "hourly": {"time": [MID + k*3600 for k in range(n)], "temperature_2m": [round(3*math.sin(k/4), 1) for k in range(n)],
                  "precipitation_probability": [k % 101 for k in range(n)], "weather_code": [[0,2,3,45,61,73,95][k % 7] for k in range(n)], "is_day": [int(8 <= k % 24 < 16) for k in range(n)], "wind_gusts_10m": [k + 0.4 for k in range(n)]},
       "daily": {"time": [MID + k*86400 for k in range(7)], "weather_code": [61,3,0,0,2,73,45], "temperature_2m_max": [4,3,2,1,3,-10,0], "temperature_2m_min": [0,-1,-4,-5,-12,-15,-3], "precipitation_probability_max": [70,30,5,0,100,None,20]}}
-BR = """window.CALLS=[];window.PocasarApp=new Proxy({},{get:(t,k)=>(...a)=>{CALLS.push([k,...a]);if(k==='version')return 3;if(k==='notifOk')return true;if(k==='nativeLog')return 'log';if(k==='latest')setTimeout(()=>pocTag(5),20);if(k==='locate')setTimeout(()=>pocLoc({lat:50.087,lon:14.42,name:'Praha'}),20)}});"""
+BR = """window.CALLS=[];window.PocasarApp=new Proxy({},{get:(t,k)=>(...a)=>{CALLS.push([k,...a]);if(k==='version')return 3;if(k==='notifOk')return true;if(k==='hist')return window.HIST||'{}';if(k==='nativeLog')return 'log';if(k==='latest')setTimeout(()=>pocTag(5),20);if(k==='locate')setTimeout(()=>pocLoc({lat:50.087,lon:14.42,name:'Praha'}),20)}});"""
 with sync_playwright() as p:
     b = p.chromium.launch()
     x = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1.5, timezone_id="Europe/Prague", locale="cs-CZ")
@@ -42,18 +42,37 @@ with sync_playwright() as p:
     assert T(".t") == "0°", T(".t"); assert "Pocitově −5°" in T(); assert "Polojasno" in T() and "Nárazy 23 km/h" in T()
     # 22:30 -> za hodinu 23:30 -> hodina 23–24 -> hodnota s časem 24:00 = index 24
     assert T(".rain b").replace("\u00a0", " ") == "24 %", T(".rain b")
-    assert T(".hrs div >> nth=0").split() == ["23:00", g.inner_text(".hrs div >> nth=0 >> b"), "24", "%"]
-    d = T(".days"); assert d.startswith("Úterý") and "Pondělí" not in d and "Neděle" in d and "–" in d, d
+    assert T(".hrs div >> nth=0").split()[0] == "Teď" and T(".hrs div >> nth=1").split()[0] == "23:00" and T(".hrs div >> nth=1").split()[-2:] == ["24", "%"] and g.locator(".hrs div").count() == 2
+    d = T(".days"); assert d.startswith("Dnes") and "Úterý" in d and "Pondělí" not in d and "Neděle" in d and "–" in d, d
+    # den po hodinách: 24 hodin, začíná od rána, zpátky na dnešek tlačítkem zpět
+    g.click(".days >> text=Středa"); assert "Středa 23. 12." in T(".dn") and g.locator(".hrs div").count() == 24 and T(".hrs div >> nth=0").split()[0] == "00:00" and T(".hrs div >> nth=23").split()[0] == "23:00"
+    assert g.evaluate("document.querySelector('.hrs').scrollLeft") > 200 and T(".days [aria-pressed=true]").startswith("Středa")
+    assert T(".hrs div >> nth=5").split()[-2:] == ["54", "%"]
+    g.click("[aria-label='Další den']"); assert "Čtvrtek 24. 12." in T(".dn")
+    for _ in range(3): g.click("[aria-label='Další den']")
+    assert "Neděle" in T(".dn") and g.is_disabled("[aria-label='Další den']")
+    assert g.evaluate("pocBack()") is True and "Dnes" in T(".dn") and g.is_disabled("[aria-label='Předchozí den']")
+    assert "začnu ukazovat zítra" in T(".chg"); g.click(".chg"); assert "jen dnešní předpověď" in T(); g.evaluate("pocBack()")
+    # vývoj: dřívější předpovědi z appky i z widgetu
+    g.evaluate("""(()=>{const h=S.hist['49.22,17.66'];h['2026-12-23']['2026-12-20']=[2,-4,60];h['2026-12-23']['2026-12-19']=[6,0,70];h['2026-12-24']['2026-12-20']=[1,-5,0];h['2026-12-25']['2026-12-18']=[7,0,95];
+      window.HIST=JSON.stringify({'49.22,17.66':{'2026-12-26':{'2026-12-20':'-10.0;-15.0;'},'2026-12-22':{'2026-12-20':'3;-1;10'},'2026-12-23':{'2026-12-20':'99;99;99'}},'1,1':{'2026-12-26':{'2026-12-20':'1;1;1'}}});histNative();draw()})()""")
+    m = lambda d: g.inner_text(f".days button:has-text('{d}') .mk").replace("\u00a0", " ")
+    assert (m("Úterý"), m("Středa"), m("Čtvrtek"), m("Pátek"), m("Sobota"), m("Neděle")) == ("▲ 20 %", "▼ 55 %", "", "▼ 4°", "", ""), [m(x) for x in ("Úterý","Středa","Čtvrtek","Pátek","Sobota","Neděle")]
+    assert g.evaluate("!S.hist['1,1']")
+    g.click(".days >> text=Středa"); assert T(".chg").replace("\u00a0", " ").strip() == "Včera to vypadalo na 60 %, teď 5 %"; shot("30-day")
+    g.click(".chg"); tx = T().replace("\u00a0", " "); assert "zlepšuje: srážky z 70 na 5 %, o 4° chladněji" in tx and "spíš málo" in tx and g.locator(".gr").count() == 2, tx; shot("31-vyvoj")
+    g.click("[aria-label='Další den']"); assert "Předpověď drží" in T() and "zatím nevím" in T(); g.click("[aria-label='Další den']"); assert "o 4° chladněji" in T() or "mění" in T()
+    g.evaluate("pocBack();pocBack()")
     shot("1-home")
     c = g.evaluate("CALLS.filter(c=>c[0]==='saved')"); assert c and c[-1][1:3] == ["49.22", "17.66"] and json.loads(c[-1][3])["hourly"]
     # poloha
-    g.click(".place"); g.click("text=Použít moji polohu"); g.wait_for_timeout(100); g.clock.run_for(100); g.wait_for_selector(".chip >> text=Praha"); g.wait_for_selector(".t")
+    g.click(".place"); g.click("text=Použít moji polohu"); g.wait_for_timeout(100); g.clock.run_for(100); g.wait_for_selector(".nn >> text=Praha"); g.wait_for_selector(".t")
     # víc míst: přepínání nestahuje znovu, widget drží hvězdičku
-    SEL = lambda: g.inner_text(".chip[aria-pressed=true]")
+    SEL = lambda: g.inner_text(".nn").strip()
     LAST = lambda: g.evaluate("CALLS.filter(c=>c[0]==='saved').pop().slice(1,3).join()")
     assert SEL() == "Praha" and LAST() == "49.22,17.66" and st["n"] == 2, (SEL(), LAST(), st)
     shot("9-places-home")
-    for _ in range(20): g.click(".chip >> text=Zlín"); g.click(".chip >> text=Praha")
+    for _ in range(20): g.click("[aria-label='Další místo']"); g.click("[aria-label='Předchozí místo']")
     SW = "([a,b,q])=>{const e=document.querySelector(q),t=x=>new Touch({identifier:1,target:e,clientX:x,clientY:300});e.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,touches:[t(a)],changedTouches:[t(a)]}));e.dispatchEvent(new TouchEvent('touchend',{bubbles:true,touches:[],changedTouches:[t(b)]}))}"
     g.evaluate(SW, [100, 300, ".hero"]); assert SEL() == "Zlín"
     g.evaluate(SW, [300, 100, ".hrs"]); assert SEL() == "Zlín"
@@ -64,7 +83,7 @@ with sync_playwright() as p:
     assert st["n"] == 2 and "znovu za" in T(".foot"), st
     g.clock.run_for(61000); g.wait_for_timeout(50); assert "obnovit" in T(".foot"); g.click(".foot"); g.wait_for_timeout(100); assert st["n"] == 3, st
     # správa míst
-    g.click("[aria-label='Přidat nebo upravit místa']"); shot("10-places"); g.click("[aria-label='Pro widget a ráno: Praha']"); assert LAST() == "50.09,14.42", LAST()
+    g.click(".pn"); shot("10-places"); g.click("[aria-label='Pro widget a ráno: Praha']"); assert LAST() == "50.09,14.42", LAST()
     g.click("[aria-label='Smazat Zlín']"); assert g.locator(".nm").count() == 1 and g.locator("[aria-label^=Smazat]").count() == 0
     # poloha o kousek vedle nic nestahuje, o kus dál ano
     n = st["n"]; g.evaluate("pocLoc({lat:50.095,lon:14.43,name:'Praha'})"); g.wait_for_timeout(80); assert st["n"] == n
@@ -146,7 +165,7 @@ with sync_playwright() as p:
     n = st["n"]; g.evaluate("(async()=>{for(let i=0;i<60;i++)await load({lat:i,lon:1,name:'x'})})()"); g.wait_for_timeout(1500); assert st["n"] - n <= 30, st["n"] - n
     # pravidla výpočtu na náhodných časech
     bad = g.evaluate("""j=>{const o=[];for(let n=0;n<500;n++){const now=j.hourly.time[0]+Math.random()*165*3600,v=view(j,now),i=Math.floor((now-j.hourly.time[0])/3600);
-      if(v.rain!==v.hours[0].p)o.push('rain '+now);if(v.rain!==j.hourly.precipitation_probability[i+2]+' %')o.push('idx '+now);if(v.days.length>6||v.hours.length>48)o.push('len')}
+      const hz=v.hours[1];if(hz&&v.rain!==hz.p)o.push('rain '+now);if(i<165&&v.rain!==j.hourly.precipitation_probability[i+2]+' %')o.push('idx '+now);if(v.days.length>7||v.days[0].d!==v.today||v.days.some(d=>!v.hours.some(h=>h.d===d.d)))o.push('len')}
       if(view(j,j.hourly.time[0]-1)||view(j,j.hourly.time[167]+3600))o.push('mimo rozsah');for(let c=0;c<100;c++)for(const d of[0,1])if(!document.getElementById('i-'+kind(c,d)))o.push('ikona '+c);return o}""", fc())
     assert not bad, bad[:5]
     for w in (320, 360, 430):

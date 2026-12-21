@@ -138,8 +138,13 @@ object Alerts {
 
     fun show(c: Context, title: String, body: String, id: Int = 7) {
         val nm = c.getSystemService(NotificationManager::class.java) ?: return
-        val ch = if (id == 9) "upd" else "rano"
-        nm.createNotificationChannel(NotificationChannel(ch, if (id == 9) "Aktualizace" else "Ranní upozornění", NotificationManager.IMPORTANCE_DEFAULT))
+        // bez čísla u ikonky; u už založeného kanálu to Android změnit nedovolí, proto nové kanály a staré pryč
+        nm.deleteNotificationChannel("rano")
+        nm.deleteNotificationChannel("upd")
+        val ch = if (id == 9) "upd2" else "rano2"
+        val channel = NotificationChannel(ch, if (id == 9) "Aktualizace" else "Ranní upozornění", NotificationManager.IMPORTANCE_DEFAULT)
+        channel.setShowBadge(false)
+        nm.createNotificationChannel(channel)
         val open = PendingIntent.getActivity(c, 8,
             Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
