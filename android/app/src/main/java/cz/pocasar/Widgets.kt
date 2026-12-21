@@ -24,6 +24,7 @@ open class BaseWidget : AppWidgetProvider() {
     override fun onUpdate(c: Context, mgr: AppWidgetManager, ids: IntArray) {
         val app = c.applicationContext
         Widgets.draw(app)
+        Alerts.schedule(app, false)
         val pending = goAsync()
         val done = AtomicBoolean(false)
         val fin = { if (done.compareAndSet(false, true)) try { pending.finish() } catch (e: Exception) { } }

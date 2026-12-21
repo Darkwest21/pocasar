@@ -1,0 +1,136 @@
+package cz.pocasar
+
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
+
+class AlertReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        val app = c.applicationContext
+        if (i.action != Alerts.FIRE) {
+            // restart telefonu, nová verze, změna času
+            Alerts.schedule(app, i.action == Intent.ACTION_TIME_CHANGED || i.action == Intent.ACTION_TIMEZONE_CHANGED)
+            return
+        }
+        Alerts.schedule(app, true)
+        val pending = goAsync()
+        Thread {
+            try {
+                Weather.refresh(app, 30 * 60_000L)
+                Widgets.draw(app)
+                val t = Alerts.text(app, System.currentTimeMillis())
+                if (t != null) Alerts.show(app, t.first, t.second)
+                Log.add(app, "ráno: " + (if (t == null) "nic nehrozí" else "upozornění odesláno"))
+            } catch (e: Exception) { Log.add(app, "ráno: chyba " + e) } finally { pending.finish() }
+        }.start()
+    }
+}
+
+/* Ranní upozornění na srážky a mráz. Když nic nehrozí, telefon mlčí. */
+object Alerts {
+    const val FIRE = "cz.pocasar.RANO"
+    private const val LATE = 3 * 3600_000L
+
+    fun on(c: Context) = Weather.prefs(c).let { it.getBoolean("nRain", false) || it.getBoolean("nFrost", false) }
+
+    fun next(now: Long, minutes: Int, zone: ZoneId): Long {
+        val z = Instant.ofEpochMilli(now).atZone(zone)
+        val t = z.toLocalDate().atTime(minutes / 60, minutes % 60)
+        val a = t.atZone(zone).toInstant().toEpochMilli()
+        return if (a > now) a else t.plusDays(1).atZone(zone).toInstant().toEpochMilli()
+    }
+
+    /* Budík je nepřesný (bez zvláštního oprávnění). Zpožděný, ještě nedoručený budík se nesmí přeplánovat na zítra. */
+    fun plan(now: Long, planned: Long, minutes: Int, zone: ZoneId, reset: Boolean): Long =
+        if (!reset && planned > now - LATE) planned else next(now, minutes, zone)
+
+    fun schedule(c: Context, reset: Boolean) {
+        try {
+            val p = Weather.prefs(c)
+            val am = c.getSystemService(AlarmManager::class.java) ?: return
+            val pi = PendingIntent.getBroadcast(c, 7, Intent(c, AlertReceiver::class.java).setAction(FIRE),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            if (!on(c)) { am.cancel(pi); p.edit().putLong("nNext", 0L).commit(); return }
+            val now = System.currentTimeMillis()
+            val at = plan(now, p.getLong("nNext", 0L), p.getInt("nAt", 390), ZoneId.systemDefault(), reset)
+            p.edit().putLong("nNext", at).commit()
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, maxOf(at, now + 2000), pi)
+        } catch (e: Exception) { Log.add(c, "ráno: nejde naplánovat: " + e) }
+    }
+
+    /* Nadpis a text upozornění, nebo null, když nic nehrozí. Srážky do půlnoci, mráz na 24 hodin dopředu. */
+    fun text(c: Context, nowMs: Long): Pair<String, String>? {
+        val p = Weather.prefs(c)
+        val j = JSONObject(p.getString("data", null) ?: return null)
+        val zone = try { ZoneId.of(j.getString("timezone")) } catch (e: Exception) { ZoneOffset.UTC }
+        val h = j.getJSONObject("hourly")
+        val time = h.getJSONArray("time")
+        val prob = h.getJSONArray("precipitation_probability")
+        val temp = h.getJSONArray("temperature_2m")
+        val code = h.getJSONArray("weather_code")
+        val now = nowMs / 1000
+        val n = time.length()
+        val first = Math.floorDiv(now - time.getLong(0), 3600L).toInt()
+        if (first < 0 || first >= n) return null
+        val hm = DateTimeFormatter.ofPattern("H:mm").withZone(zone)
+        val at = { k: Int -> hm.format(Instant.ofEpochSecond(time.getLong(0) + k * 3600L)) }
+        val midnight = Instant.ofEpochSecond(now).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toEpochSecond()
+        // srážky v hodině začínající v k mají u Open-Meteo čas k+1
+        val rain = { k: Int -> if (k + 1 >= n || prob.isNull(k + 1)) -1 else prob.optDouble(k + 1).roundToInt() }
+        val titles = ArrayList<String>()
+        val lines = ArrayList<String>()
+        if (p.getBoolean("nRain", false)) {
+            val lim = p.getInt("nPct", 50)
+            val best = (first until n).filter { time.getLong(it) < midnight }.maxByOrNull { rain(it) }
+            if (best != null && rain(best) >= lim) {
+                var a = best
+                while (a > first && rain(a - 1) >= lim) a--
+                var b = best
+                while (b + 1 < n && time.getLong(b + 1) < midnight && rain(b + 1) >= lim) b++
+                val what = when (Weather.kind(code.optInt(best, 3), true)) { "snow" -> "Sníh"; "rain" -> "Déšť"; "storm" -> "Bouřka"; else -> "Srážky" }
+                titles.add(what + " " + rain(best) + " %")
+                lines.add("Srážky " + (if (a == first) "už teď" else "od " + at(a)) + " do " + (if (b + 1 < n && time.getLong(b + 1) >= midnight) "půlnoci" else at(b + 1)) + ", nejvíc " + rain(best) + " %.")
+            }
+        }
+        if (p.getBoolean("nFrost", false)) {
+            val day = first until minOf(n, first + 24)
+            val ice = day.firstOrNull { code.optInt(it, 0) in listOf(56, 57, 66, 67) }
+            if (ice != null) {
+                titles.add("Náledí")
+                lines.add("Mrznoucí déšť kolem " + at(ice) + ", pozor na náledí.")
+            }
+            val cold = day.filter { !temp.isNull(it) }.minByOrNull { temp.optDouble(it) }
+            if (cold != null && temp.optDouble(cold) < 0) {
+                val r = temp.optDouble(cold).roundToInt()
+                titles.add(if (r == 0) "Mráz kolem 0°" else "Mráz −" + -r + "°")
+                lines.add("Nejchladněji kolem " + at(cold) + ".")
+            }
+        }
+        if (titles.isEmpty()) return null
+        val age = nowMs - p.getLong("at", 0L)
+        if (age > 6 * 3600_000L) lines.add("Bez internetu, předpověď je " + age / 3600_000L + " h stará.")
+        return Pair(titles.joinToString(" · "), lines.joinToString("\n"))
+    }
+
+    fun show(c: Context, title: String, body: String) {
+        val nm = c.getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(NotificationChannel("rano", "Ranní upozornění", NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(c, 8,
+            Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        nm.notify(7, Notification.Builder(c, "rano").setSmallIcon(R.drawable.wd_rain).setColor(0xFF35624F.toInt())
+            .setContentTitle(title).setContentText(body.replace("\n", " ")).setStyle(Notification.BigTextStyle().bigText(body))
+            .setContentIntent(open).setAutoCancel(true).build())
+    }
+}

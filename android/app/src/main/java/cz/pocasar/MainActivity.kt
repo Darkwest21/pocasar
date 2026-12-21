@@ -3,6 +3,7 @@ package cz.pocasar
 import android.Manifest
 import android.app.Activity
 import android.app.DownloadManager
+import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -19,6 +20,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.view.WindowInsets
 import android.webkit.JavascriptInterface
@@ -54,6 +56,38 @@ class MainActivity : Activity() {
         fun widgetLook(light: Boolean, alpha: Int) {
             Weather.prefs(applicationContext).edit().putBoolean("wLight", light).putInt("wAlpha", alpha).commit()
             Widgets.draw(applicationContext)
+        }
+
+        /* ranní upozornění: co hlídat, čas v minutách od půlnoci, hranice srážek v % */
+        @JavascriptInterface
+        fun alerts(rain: Boolean, frost: Boolean, at: Int, pct: Int) {
+            val c = applicationContext
+            val p = Weather.prefs(c)
+            val same = p.getBoolean("nRain", false) == rain && p.getBoolean("nFrost", false) == frost && p.getInt("nAt", -1) == at
+            p.edit().putBoolean("nRain", rain).putBoolean("nFrost", frost).putInt("nAt", at.coerceIn(0, 1439)).putInt("nPct", pct).commit()
+            Alerts.schedule(c, !same)
+        }
+
+        @JavascriptInterface
+        fun notifOk(): Boolean = getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() ?: false
+
+        @JavascriptInterface
+        fun askNotif() {
+            runOnUiThread { if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 12) else js("window.pocNotif&&pocNotif()") }
+        }
+
+        @JavascriptInterface
+        fun openNotif() {
+            runOnUiThread { try { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) } catch (e: Exception) { Log.add(this@MainActivity, "nastavení upozornění: " + e) } }
+        }
+
+        /* zkouška: pošle hned to, co by přišlo ráno */
+        @JavascriptInterface
+        fun testAlert() {
+            try {
+                val t = Alerts.text(applicationContext, System.currentTimeMillis())
+                Alerts.show(applicationContext, t?.first ?: "Dnes nic nehrozí", t?.second ?: "Tohle je jen zkouška. Ráno by telefon mlčel.")
+            } catch (e: Exception) { Log.add(this@MainActivity, "zkouška upozornění: " + e) }
         }
 
         @JavascriptInterface
@@ -107,6 +141,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 12) { js("window.pocNotif&&pocNotif()"); return }
         if (requestCode != 11) return
         if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) findLocation()
         else jsLoc(null, "Poloha není povolená. Zadej město ručně.")

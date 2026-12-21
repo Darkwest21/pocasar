@@ -12,7 +12,7 @@ def fc(off=3600):
       "hourly": {"time": [MID + k*3600 for k in range(n)], "temperature_2m": [round(3*math.sin(k/4), 1) for k in range(n)],
                  "precipitation_probability": [k % 101 for k in range(n)], "weather_code": [[0,2,3,45,61,73,95][k % 7] for k in range(n)], "is_day": [int(8 <= k % 24 < 16) for k in range(n)]},
       "daily": {"time": [MID + k*86400 for k in range(7)], "weather_code": [61,3,0,0,2,73,45], "temperature_2m_max": [4,3,2,1,3,-10,0], "temperature_2m_min": [0,-1,-4,-5,-12,-15,-3], "precipitation_probability_max": [70,30,5,0,100,None,20]}}
-BR = """window.CALLS=[];window.PocasarApp=new Proxy({},{get:(t,k)=>(...a)=>{CALLS.push([k,...a]);if(k==='version')return 3;if(k==='nativeLog')return 'log';if(k==='locate')setTimeout(()=>pocLoc({lat:50.087,lon:14.42,name:'Praha'}),20)}});"""
+BR = """window.CALLS=[];window.PocasarApp=new Proxy({},{get:(t,k)=>(...a)=>{CALLS.push([k,...a]);if(k==='version')return 3;if(k==='notifOk')return true;if(k==='nativeLog')return 'log';if(k==='locate')setTimeout(()=>pocLoc({lat:50.087,lon:14.42,name:'Praha'}),20)}});"""
 with sync_playwright() as p:
     b = p.chromium.launch()
     x = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1.5, timezone_id="Europe/Prague", locale="cs-CZ")
@@ -52,6 +52,11 @@ with sync_playwright() as p:
     assert g.evaluate("CALLS.some(c=>c[0]==='addWidget'&&c[1]==='small')&&CALLS.some(c=>c[0]==='widgetLook'&&c[2]===40)")
     assert g.evaluate("pocBack()") is True; g.click("[aria-label='Co je nového']"); assert "První verze" in T(); g.evaluate("pocBack()")
     g.click("text=Nahlásit problém"); t = g.input_value("#rt"); assert "Praha" not in t and "50.0" not in t; g.evaluate("pocBack()")
+    # ranní upozornění
+    assert g.evaluate("JSON.stringify(CALLS.find(c=>c[0]==='alerts'))") == '["alerts",true,true,390,50]'
+    g.click("text=Ranní upozornění"); g.fill("#nt", "05:45"); g.click("text=70 %"); g.uncheck("#nf"); shot("8-alerts")
+    assert g.evaluate("JSON.stringify(CALLS.filter(c=>c[0]==='alerts').pop())") == '["alerts",true,false,345,70]'
+    g.click("text=Vyzkoušet teď"); assert g.evaluate("CALLS.some(c=>c[0]==='testAlert')"); g.evaluate("pocBack()"); assert "srážky v 05:45" in T()
     # aktualizace
     g.clock.run_for(61000); g.click("[aria-label='Zkontrolovat aktualizaci']"); g.wait_for_selector("text=Máš nejnovější verzi")
     st["tag"] = "apk-4"; g.clock.run_for(61000); g.click("[aria-label='Zkontrolovat aktualizaci']"); g.wait_for_selector("text=nová verze 4"); shot("5-update")
