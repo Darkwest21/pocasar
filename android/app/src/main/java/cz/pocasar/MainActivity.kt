@@ -270,10 +270,7 @@ class MainActivity : Activity() {
     /* Aktualizace bez oprávnění instalovat: stáhne systémový DownloadManager do Stažených,
        instalaci spustí uživatel klepnutím na oznámení o stažení (instaluje systém, ne Počasář).
        Nová verze při prvním spuštění stažený soubor sama smaže (je to její vlastní stažení). */
-    private fun myVersion(): Long = try {
-        @Suppress("DEPRECATION")
-        packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
-    } catch (e: Exception) { 0L }
+    private fun myVersion(): Long = UpdateFile.version(this)
 
     private fun dmDownload(url: String): Boolean {
         return try {
@@ -284,9 +281,10 @@ class MainActivity : Activity() {
             if (old >= 0) {
                 val st = dlStatus(dm, old)
                 // stejná verze už se stahuje nebo je stažená: nic nemazat, jen ji znovu nabídnout
-                if (pr.getLong("target", -1L) == target && (st == DownloadManager.STATUS_SUCCESSFUL || st == DownloadManager.STATUS_RUNNING || st == DownloadManager.STATUS_PENDING || st == DownloadManager.STATUS_PAUSED)) {
+                val whole = st == DownloadManager.STATUS_SUCCESSFUL && UpdateFile.exists(dm, old)
+                if (pr.getLong("target", -1L) == target && (whole || st == DownloadManager.STATUS_RUNNING || st == DownloadManager.STATUS_PENDING || st == DownloadManager.STATUS_PAUSED)) {
                     Log.add(this, "aktualizace: verze $target už je stažená/stahuje se (stav $st), nestahuji znovu")
-                    if (st == DownloadManager.STATUS_SUCCESSFUL) downloaded() else Thread { watch(dm, old) }.start()
+                    if (whole) downloaded() else Thread { watch(dm, old) }.start()
                     return true
                 }
                 Log.add(this, "aktualizace: mažu staré stažení id $old (stav $st)")
@@ -297,7 +295,7 @@ class MainActivity : Activity() {
                 .setDescription("Klepni a dej Instalovat / Aktualizovat")
                 .setMimeType("application/vnd.android.package-archive")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "pocasar-$target.apk")
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, UpdateFile.NAME)
             val id = dm.enqueue(req)
             pr.edit().putLong("id", id).putLong("target", target).apply()
             Log.add(this, "aktualizace: stahuji verzi $target (id $id), mám ${myVersion()}")
@@ -342,7 +340,7 @@ class MainActivity : Activity() {
 
     /* Hotovo: otevře systémový seznam Stažených, kde uživatel klepne na soubor a nainstaluje ho. */
     private fun downloaded() {
-        jsMsg("Staženo. Otevírám Stažené soubory: klepni na pocasar-…apk a dej Aktualizovat. (Nebo klepni na oznámení nahoře.) Soubor se smaže až po instalaci.")
+        jsMsg("Staženo. Otevírám Stažené soubory: klepni na " + UpdateFile.NAME + " a dej Aktualizovat. (Nebo klepni na oznámení nahoře.) Soubor se smaže až po instalaci.")
         runOnUiThread { openDownloads() }
     }
 
@@ -352,21 +350,9 @@ class MainActivity : Activity() {
         } catch (e: Exception) { Log.add(this, "aktualizace: nelze otevřít Stažené: " + e.message) }
     }
 
-    private fun cleanupUpdate() {
-        try {
-            val pr = getSharedPreferences("upd", MODE_PRIVATE)
-            val id = pr.getLong("id", -1L)
-            if (id < 0) return
-            if (myVersion() >= pr.getLong("target", Long.MAX_VALUE)) {
-                Log.add(this, "aktualizace: verze ${myVersion()} nainstalována, mažu stažený soubor (id $id)")
-                getSystemService(DownloadManager::class.java)?.remove(id)
-                pr.edit().clear().apply()
-            }
-        } catch (e: Exception) { }
-    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        cleanupUpdate()
+        UpdateFile.cleanup(this)
         web = WebView(this)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true

@@ -22,6 +22,7 @@ class AlertReceiver : BroadcastReceiver() {
         if (i.action != Alerts.FIRE) {
             // restart telefonu, nová verze, změna času
             if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                UpdateFile.cleanup(app)
                 Widgets.draw(app)
                 try { Alerts.show(app, "Počasář je aktualizovaný", "Klepni a otevři novou verzi", 9) } catch (e: Exception) { }
             }
