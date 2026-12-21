@@ -1,0 +1,113 @@
+package cz.pocasar
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.roundToInt
+
+class DayRow(val name: String, val kind: String, val max: String, val min: String)
+class Now(val temp: String, val kind: String, val rain: String, val note: String, val days: List<DayRow>)
+
+/* Data z Open-Meteo. Poslední odpověď je uložená, widget z ní umí kreslit i bez internetu. */
+object Weather {
+    private const val HOUR = 3600L
+    fun prefs(c: Context) = c.getSharedPreferences("pocasar", Context.MODE_PRIVATE)
+
+    fun url(lat: String, lon: String) = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+        "&current=temperature_2m,apparent_temperature,weather_code,is_day" +
+        "&hourly=temperature_2m,precipitation_probability,weather_code,is_day" +
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+        "&timezone=auto&timeformat=unixtime&forecast_days=7"
+
+    fun save(c: Context, json: String) {
+        prefs(c).edit().putString("data", json).putLong("at", System.currentTimeMillis()).commit()
+    }
+
+    /* Stáhne předpověď, pokud je uložená starší než maxAge. Volat mimo hlavní vlákno. */
+    fun refresh(c: Context, maxAge: Long): Boolean {
+        val p = prefs(c)
+        val lat = p.getString("lat", null) ?: return false
+        val lon = p.getString("lon", null) ?: return false
+        val age = System.currentTimeMillis() - p.getLong("at", 0L)
+        if (age in 0 until maxAge) return false
+        var con: HttpURLConnection? = null
+        return try {
+            con = URL(url(lat, lon)).openConnection() as HttpURLConnection
+            con.connectTimeout = 4000
+            con.readTimeout = 4000
+            if (con.responseCode != 200) throw Exception("HTTP " + con.responseCode)
+            val t = con.inputStream.bufferedReader().use { it.readText() }
+            JSONObject(t).getJSONObject("hourly")
+            // místo se mohlo během stahování změnit
+            if (p.getString("lat", null) == lat && p.getString("lon", null) == lon) save(c, t)
+            true
+        } catch (e: Exception) {
+            Log.add(c, "widget: stažení selhalo: " + e)
+            false
+        } finally {
+            con?.disconnect()
+        }
+    }
+
+    fun kind(code: Int, day: Boolean): String = when (code) {
+        0, 1 -> if (day) "sun" else "moon"
+        2 -> if (day) "part" else "partn"
+        45, 48 -> "fog"
+        in 51..67, in 80..82 -> "rain"
+        in 71..77, 85, 86 -> "snow"
+        in 95..99 -> "storm"
+        else -> "cloud"
+    }
+
+    private fun deg(v: Double): String = if (v.isNaN()) "–" else v.roundToInt().toString().replace('-', '−') + "°"
+    private fun num(a: JSONArray, i: Int): Double = if (i < 0 || i >= a.length() || a.isNull(i)) Double.NaN else a.optDouble(i)
+
+    fun view(c: Context, nowMs: Long = System.currentTimeMillis()): Now? {
+        val raw = prefs(c).getString("data", null) ?: return null
+        return try {
+            val j = JSONObject(raw)
+            val h = j.getJSONObject("hourly")
+            val t0 = h.getJSONArray("time").getLong(0)
+            val now = nowMs / 1000
+            val i = Math.floorDiv(now - t0, HOUR).toInt()
+            val temps = h.getJSONArray("temperature_2m")
+            if (i < 0 || i >= temps.length()) return null
+            val cur = j.getJSONObject("current")
+            val fresh = now - cur.getLong("time") < HOUR
+            val temp = if (fresh) cur.getDouble("temperature_2m") else num(temps, i)
+            val code = if (fresh) cur.getInt("weather_code") else h.getJSONArray("weather_code").optInt(i, 3)
+            val day = (if (fresh) cur.optInt("is_day", 1) else h.getJSONArray("is_day").optInt(i, 1)) == 1
+            // pravděpodobnost u času T platí pro hodinu PŘED T: hodina, ve které bude „za hodinu“, má index i+2
+            val r = num(h.getJSONArray("precipitation_probability"), i + 2)
+            val at = prefs(c).getLong("at", 0L)
+            val zone = try { ZoneId.of(j.getString("timezone")) } catch (e: Exception) { ZoneOffset.UTC }
+            val note = if (nowMs - at > 3 * 3600_000L)
+                "z " + DateTimeFormatter.ofPattern("d.M. H:mm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(at))
+            else "za hodinu"
+            val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
+            val off = j.optLong("utc_offset_seconds", 0L)
+            val d = j.getJSONObject("daily")
+            val dt = d.getJSONArray("time")
+            val names = listOf("Po", "Út", "St", "Čt", "Pá", "So", "Ne")
+            val days = ArrayList<DayRow>()
+            for (k in 0 until dt.length()) {
+                val date: LocalDate = Instant.ofEpochSecond(dt.getLong(k) + off).atZone(ZoneOffset.UTC).toLocalDate()
+                if (!date.isAfter(today) || days.size == 5) continue
+                days.add(DayRow(names[date.dayOfWeek.value - 1], kind(d.getJSONArray("weather_code").optInt(k, 3), true),
+                    deg(num(d.getJSONArray("temperature_2m_max"), k)), deg(num(d.getJSONArray("temperature_2m_min"), k))))
+            }
+            Now(deg(temp), kind(code, day), if (r.isNaN()) "– %" else String.format(Locale.ROOT, "%d %%", r.roundToInt()), note, days)
+        } catch (e: Exception) {
+            Log.add(c, "widget: data nejdou přečíst: " + e)
+            null
+        }
+    }
+}

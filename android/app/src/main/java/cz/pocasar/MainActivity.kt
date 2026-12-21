@@ -1,0 +1,333 @@
+package cz.pocasar
+
+import android.Manifest
+import android.app.Activity
+import android.app.DownloadManager
+import android.appwidget.AppWidgetManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.WindowInsets
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
+import java.util.Locale
+
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+    private lateinit var root: FrameLayout
+    @Volatile private var lastInstall = 0L
+
+    inner class Bridge {
+        @JavascriptInterface
+        fun version(): Int = myVersion().toInt()
+
+        /* místo a poslední předpověď pro widget */
+        @JavascriptInterface
+        fun saved(lat: String, lon: String, json: String) {
+            val c = applicationContext
+            Weather.prefs(c).edit().putString("lat", lat).putString("lon", lon).commit()
+            Weather.save(c, json)
+            Widgets.draw(c)
+        }
+
+        @JavascriptInterface
+        fun widgetLook(light: Boolean, alpha: Int) {
+            Weather.prefs(applicationContext).edit().putBoolean("wLight", light).putInt("wAlpha", alpha).commit()
+            Widgets.draw(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun addWidget(which: String) {
+            val cls = when (which) { "small" -> WidgetSmall::class.java; "strip" -> WidgetStrip::class.java; else -> WidgetBig::class.java }
+            runOnUiThread {
+                val m = getSystemService(AppWidgetManager::class.java)
+                if (m != null && m.isRequestPinAppWidgetSupported) m.requestPinAppWidget(ComponentName(this@MainActivity, cls), null, null)
+                else Toast.makeText(this@MainActivity, "Podrž prst na ploše → Widgety → Počasář", Toast.LENGTH_LONG).show()
+            }
+        }
+
+        @JavascriptInterface
+        fun locate() { runOnUiThread { askLocation() } }
+
+        @JavascriptInterface
+        fun bars(bg: String, light: Boolean) { runOnUiThread { paintBars(bg, light) } }
+
+        @JavascriptInterface
+        fun nativeLog(): String = Log.get(this@MainActivity)
+
+        @JavascriptInterface
+        fun copy(t: String) {
+            runOnUiThread { getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Počasář", t)) }
+        }
+
+        @JavascriptInterface
+        fun openDownloads() { runOnUiThread { this@MainActivity.openDownloads() } }
+
+        @JavascriptInterface
+        fun installUpdate(url: String) {
+            if (!url.startsWith("https://github.com/Darkwest21/pocasar/")) return
+            // pojistka: opakované klepnutí do 30 s jen znovu otevře Stažené
+            val now = System.currentTimeMillis()
+            if (now - lastInstall < 30_000) { runOnUiThread { this@MainActivity.openDownloads() }; return }
+            lastInstall = now
+            runOnUiThread {
+                if (!dmDownload(url)) try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    jsMsg("Stahuje se v prohlížeči. Pak soubor otevři a dej Aktualizovat. Místo a nastavení zůstanou.")
+                } catch (e: Exception) { jsMsg("Nepodařilo se otevřít prohlížeč.") }
+            }
+        }
+    }
+
+    /* ---------- poloha: jen přibližná a jen když je appka otevřená ---------- */
+    private fun askLocation() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) findLocation()
+        else requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 11)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != 11) return
+        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) findLocation()
+        else jsLoc(null, "Poloha není povolená. Zadej město ručně.")
+    }
+
+    private fun findLocation() {
+        try {
+            val lm = getSystemService(LocationManager::class.java)
+            val on = lm?.getProviders(true) ?: emptyList<String>()
+            val last = on.mapNotNull { lm?.getLastKnownLocation(it) }.maxByOrNull { it.time }
+            if (last != null && System.currentTimeMillis() - last.time < 30 * 60_000L) { jsLoc(last, ""); return }
+            val prov = when {
+                LocationManager.NETWORK_PROVIDER in on -> LocationManager.NETWORK_PROVIDER
+                Build.VERSION.SDK_INT >= 31 && LocationManager.FUSED_PROVIDER in on -> LocationManager.FUSED_PROVIDER
+                else -> null
+            }
+            if (lm == null || prov == null) {
+                jsLoc(last, "Zapni v telefonu polohu, nebo zadej město ručně.")
+                return
+            }
+            var done = false
+            val li = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    if (done) return
+                    done = true
+                    lm.removeUpdates(this)
+                    jsLoc(location, "")
+                }
+                override fun onProviderDisabled(provider: String) {}
+                override fun onProviderEnabled(provider: String) {}
+                @Deprecated("Deprecated in Java")
+                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+            }
+            lm.requestLocationUpdates(prov, 0L, 0f, li, Looper.getMainLooper())
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (!done) { done = true; lm.removeUpdates(li); jsLoc(last, "Polohu se nepovedlo zjistit. Zadej město ručně.") }
+            }, 12_000)
+        } catch (e: SecurityException) {
+            jsLoc(null, "Poloha není povolená. Zadej město ručně.")
+        } catch (e: Exception) {
+            Log.add(this, "poloha: " + e)
+            jsLoc(null, "Polohu se nepovedlo zjistit. Zadej město ručně.")
+        }
+    }
+
+    private fun jsLoc(l: Location?, err: String) {
+        Thread {
+            var name = ""
+            if (l != null) try {
+                @Suppress("DEPRECATION")
+                val a = Geocoder(this, Locale("cs", "CZ")).getFromLocation(l.latitude, l.longitude, 1)?.firstOrNull()
+                name = a?.locality ?: a?.subAdminArea ?: a?.adminArea ?: ""
+            } catch (e: Exception) { }
+            val o = JSONObject()
+            if (l != null) { o.put("lat", l.latitude); o.put("lon", l.longitude); o.put("name", name) } else o.put("err", err)
+            js("window.pocLoc&&pocLoc($o)")
+        }.start()
+    }
+
+    private fun paintBars(bg: String, light: Boolean) {
+        val col = try { android.graphics.Color.parseColor(bg) } catch (e: Exception) { return }
+        root.setBackgroundColor(col)
+        web.setBackgroundColor(col)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = col
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = col
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (light) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0
+    }
+
+    private fun js(code: String) { runOnUiThread { web.evaluateJavascript(code, null) } }
+    private fun jsMsg(t: String) = js("window.pocUpd&&pocUpd(" + JSONObject.quote(t) + ")")
+
+    /* Aktualizace bez oprávnění instalovat: stáhne systémový DownloadManager do Stažených,
+       instalaci spustí uživatel klepnutím na oznámení o stažení (instaluje systém, ne Počasář).
+       Nová verze při prvním spuštění stažený soubor sama smaže (je to její vlastní stažení). */
+    private fun myVersion(): Long = try {
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
+    } catch (e: Exception) { 0L }
+
+    private fun dmDownload(url: String): Boolean {
+        return try {
+            val dm = getSystemService(DownloadManager::class.java) ?: return false
+            val pr = getSharedPreferences("upd", MODE_PRIVATE)
+            val old = pr.getLong("id", -1L)
+            val target = Regex("apk-(\\d+)").find(url)?.groupValues?.get(1)?.toLongOrNull() ?: (myVersion() + 1)
+            if (old >= 0) {
+                val st = dlStatus(dm, old)
+                // stejná verze už se stahuje nebo je stažená: nic nemazat, jen ji znovu nabídnout
+                if (pr.getLong("target", -1L) == target && (st == DownloadManager.STATUS_SUCCESSFUL || st == DownloadManager.STATUS_RUNNING || st == DownloadManager.STATUS_PENDING || st == DownloadManager.STATUS_PAUSED)) {
+                    Log.add(this, "aktualizace: verze $target už je stažená/stahuje se (stav $st), nestahuji znovu")
+                    if (st == DownloadManager.STATUS_SUCCESSFUL) downloaded() else Thread { watch(dm, old) }.start()
+                    return true
+                }
+                Log.add(this, "aktualizace: mažu staré stažení id $old (stav $st)")
+                try { dm.remove(old) } catch (e: Exception) { }
+            }
+            val req = DownloadManager.Request(Uri.parse(url))
+                .setTitle("Počasář – aktualizace (verze $target)")
+                .setDescription("Klepni a dej Instalovat / Aktualizovat")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "pocasar-$target.apk")
+            val id = dm.enqueue(req)
+            pr.edit().putLong("id", id).putLong("target", target).apply()
+            Log.add(this, "aktualizace: stahuji verzi $target (id $id), mám ${myVersion()}")
+            jsMsg("Stahuji novou verzi…")
+            Thread { watch(dm, id) }.start()
+            true
+        } catch (e: Exception) { false }
+    }
+
+    private fun watch(dm: DownloadManager, id: Long) {
+        val q = DownloadManager.Query().setFilterById(id)
+        for (i in 0 until 600) {
+            try {
+                dm.query(q)?.use { c ->
+                    if (!c.moveToFirst()) { jsMsg("Stahování bylo zrušeno."); return }
+                    val st = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                    val done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                    val tot = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                    when (st) {
+                        DownloadManager.STATUS_SUCCESSFUL -> {
+                            Log.add(this, "aktualizace: staženo (id $id)")
+                            downloaded()
+                            return
+                        }
+                        DownloadManager.STATUS_FAILED -> {
+                            Log.add(this, "aktualizace: stažení selhalo, důvod " + c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)))
+                            jsMsg("Stažení se nepovedlo. Zkus to znovu."); return
+                        }
+                        else -> if (tot > 0) jsMsg("Stahuji novou verzi… " + (done * 100 / tot) + " %")
+                    }
+                }
+            } catch (e: Exception) { }
+            Thread.sleep(500)
+        }
+    }
+
+    private fun dlStatus(dm: DownloadManager, id: Long): Int = try {
+        dm.query(DownloadManager.Query().setFilterById(id))?.use { c ->
+            if (c.moveToFirst()) c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) else -1
+        } ?: -1
+    } catch (e: Exception) { -1 }
+
+    /* Hotovo: otevře systémový seznam Stažených, kde uživatel klepne na soubor a nainstaluje ho. */
+    private fun downloaded() {
+        jsMsg("Staženo. Otevírám Stažené soubory: klepni na pocasar-…apk a dej Aktualizovat. (Nebo klepni na oznámení nahoře.) Soubor se smaže až po instalaci.")
+        runOnUiThread { openDownloads() }
+    }
+
+    fun openDownloads() {
+        try {
+            startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) { Log.add(this, "aktualizace: nelze otevřít Stažené: " + e.message) }
+    }
+
+    private fun cleanupUpdate() {
+        try {
+            val pr = getSharedPreferences("upd", MODE_PRIVATE)
+            val id = pr.getLong("id", -1L)
+            if (id < 0) return
+            if (myVersion() >= pr.getLong("target", Long.MAX_VALUE)) {
+                Log.add(this, "aktualizace: verze ${myVersion()} nainstalována, mažu stažený soubor (id $id)")
+                getSystemService(DownloadManager::class.java)?.remove(id)
+                pr.edit().clear().apply()
+            }
+        } catch (e: Exception) { }
+    }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        cleanupUpdate()
+        web = WebView(this)
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.settings.textZoom = 100
+        web.addJavascriptInterface(Bridge(), "PocasarApp")
+        val loader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? =
+                loader.shouldInterceptRequest(req.url)
+
+            override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
+                if (req.url.host == HOST) return false
+                try { startActivity(Intent(Intent.ACTION_VIEW, req.url)) } catch (e: Exception) { }
+                return true
+            }
+        }
+        root = FrameLayout(this)
+        root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                v.setPadding(b.left, b.top, b.right, b.bottom)
+            } else {
+                @Suppress("DEPRECATION")
+                v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            }
+            insets
+        }
+        setContentView(root)
+        paintBars("#171c19", false)
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { doBack() }
+        }
+        web.loadUrl(START_URL)
+    }
+
+    private fun doBack() {
+        web.evaluateJavascript("window.pocBack?pocBack():false") { r -> if (r != "true") moveTaskToBack(true) }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() { doBack() }
+
+    companion object {
+        const val HOST = "appassets.androidplatform.net"
+        const val START_URL = "https://appassets.androidplatform.net/assets/www/index.html"
+    }
+}

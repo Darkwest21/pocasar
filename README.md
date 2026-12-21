@@ -1,0 +1,10 @@
+# Počasář
+
+Jednoduché počasí pro Android s widgetem: teplota, srážky za hodinu v % a předpověď.
+
+- `index.html` – celá appka, `android/` – obal, widgety a aktualizace
+- `tools/icons.py` – symboly počasí pro appku i widget
+- `test/test_app.py` – průchod appkou v prohlížeči (Playwright)
+- APK staví GitHub Actions, podpis je v secretu `KLIC` (`heslo:base64 klíče`)
+
+Data: [Open-Meteo.com](https://open-meteo.com/). Písmo: Figtree (OFL).
