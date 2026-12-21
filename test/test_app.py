@@ -80,6 +80,11 @@ with sync_playwright() as p:
     g.evaluate(SW, [300, 100, ".hero"]); assert SEL() == "Praha"
     # brzda: divoké klepání na obnovit
     for _ in range(15): g.click(".foot")
+    # šipky míst: dost velké a klepnutí je vidět
+    for lab in ("Předchozí místo", "Další místo"):
+        bb = g.locator(f"[aria-label='{lab}']").bounding_box(); assert bb["width"] >= 64 and bb["height"] >= 56, bb
+    a = SEL(); g.click("[aria-label='Další místo']"); assert SEL() != a and g.locator(".hit").count() == 1 and g.locator(".hero.inR").count() == 1 and g.evaluate("CALLS.some(c=>c[0]==='tap')")
+    g.clock.run_for(400); assert g.locator(".hit").count() == 0; shot("40-arrows"); g.click("[aria-label='Předchozí místo']"); assert SEL() == a and g.locator(".hero.inL").count() == 1
     assert st["n"] == 2 and "znovu za" in T(".foot"), st
     g.clock.run_for(61000); g.wait_for_timeout(50); assert "obnovit" in T(".foot"); g.click(".foot"); g.wait_for_timeout(100); assert st["n"] == 3, st
     # správa míst

@@ -45,8 +45,9 @@ button,input{font:inherit;color:inherit}button{border:0;background:none;padding:
 .ver button{width:44px;height:44px;display:grid;place-items:center;color:var(--ink)}
 .inf{width:26px;height:26px;border:1.5px solid var(--mu);border-radius:50%;color:var(--mu);font:italic 700 14px/23px Georgia,serif;text-align:center}
 .spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.spin{animation:none;opacity:.4}}
-.pl{flex:1;min-width:0;display:flex;align-items:center;border-radius:14px;background:var(--sf)}.pl>button,.dn>button{width:44px;height:44px;flex:none;display:grid;place-items:center}
-.pl .pn{flex:1;min-width:0;width:auto;display:block;text-align:center;line-height:1.15}.nn{display:flex;justify-content:center;align-items:center;gap:6px;font-size:18px;font-weight:600}.nn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nn svg{flex:none}
+.pl{flex:1;min-width:0;display:flex;align-items:center;border-radius:14px;background:var(--sf)}.pl>button,.dn>button{width:52px;height:44px;flex:none;display:grid;place-items:center;border-radius:14px;transition:background .25s,color .25s}.pl>button{width:64px;height:56px;color:var(--ac)}.pl>button:active,.dn>button:active,.hit{background:var(--ac)!important;color:var(--on)!important;transition:none!important}
+@keyframes inR{from{transform:translateX(56px);opacity:0}}@keyframes inL{from{transform:translateX(-56px);opacity:0}}.inR{animation:inR .28s ease-out}.inL{animation:inL .28s ease-out}main{overflow-x:clip}@media(prefers-reduced-motion:reduce){.inR,.inL{animation:none}}
+.pl .pn{flex:1;min-width:0;width:auto;height:56px;color:inherit;display:block;text-align:center;line-height:1.15}.nn{display:flex;justify-content:center;align-items:center;gap:6px;font-size:18px;font-weight:600}.nn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nn svg{flex:none}
 .dots{display:flex;justify-content:center;gap:5px;margin-top:4px}.dots i{width:6px;height:6px;border-radius:3px;background:var(--ln)}.dots .on{background:var(--ac)}
 .dayc{padding:2px 0 0;overflow:hidden}.dn{display:flex;justify-content:space-between;align-items:center;padding:0 4px}.dn h2{margin:0;font-size:16px}.dn h2 span{font-weight:400}.dn button:disabled{opacity:.25}
 .chg{width:100%;min-height:44px;display:flex;justify-content:center;align-items:center;gap:6px;padding:0 12px;font-size:14px;color:var(--mu)}.chg.sig{color:var(--mk);font-weight:600}.mk{color:var(--mk);font-size:13px;font-weight:600;white-space:nowrap}
@@ -74,7 +75,8 @@ textarea{width:100%;height:46vh;border-radius:16px;border:1.5px solid var(--ln);
 <script>
 "use strict";
 const APP=window.PocasarApp||null,GH="Darkwest21/pocasar";
-const CHLOG=[["1.4","22. 12. 2026",["Klepni na den a uvidíš ho po hodinách, dnešek do půlnoci","Šipky pro přepínání míst","Vývoj předpovědi: značka u dnů, porovnání se včerejškem a graf po klepnutí","U ikonky už nesvítí červené číslo"]],
+const CHLOG=[["1.5","22. 12. 2026",["Větší šipky u míst","Přepnutí místa i dne je vidět a jemně ťukne"]],
+["1.4","22. 12. 2026",["Klepni na den a uvidíš ho po hodinách, dnešek do půlnoci","Šipky pro přepínání míst","Vývoj předpovědi: značka u dnů, porovnání se včerejškem a graf po klepnutí","U ikonky už nesvítí červené číslo"]],
 ["1.3","22. 12. 2026",["Srážky: v Nastavení si zvolíš teď, za hodinu, za 2, 3 nebo 6 hodin, platí i pro widget","Text v appce už nejde omylem označit","Aktualizace: v telefonu je vždy jen jeden soubor, nová verze ho nahradí a po instalaci se hned smaže"]],
 ["1.2","22. 12. 2026",["Srážkový radar ČHMÚ: hodina zpět a předpověď na hodinu dopředu, otevřeš ho klepnutím na srážky","Radar napíše, za jak dlouho srážky dorazí k tobě","Ranní upozornění na silný vítr","Nárazy větru u aktuálního počasí"]],
 ["1.1","21. 12. 2026",["Víc míst: přepínání nahoře klepnutím nebo přejetím prstem","Hvězdička určuje místo pro widget a ranní upozornění","Brzda obnovování: ručně nejvýš jednou za minutu, při odmítnutí serverem pauza","Aktualizace: průběh stahování, tlačítko Nainstalovat, odpočet kontroly a oznámení po aktualizaci"]],
@@ -200,7 +202,7 @@ const chv2=`<svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" f
 const plus=`<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>`;
 const cdT=()=>{const p=P();if(!p)return"";const n=left(p);return loading.has(key(p))?"aktualizuji…":n?"znovu za "+n+" s":"obnovit"};
 const ucd=()=>{const n=chkLeft();return n&&!updBusy&&chkT?"Znovu to půjde za "+n+" s.":"Hned zkontrolovat: šipky u čísla verze dole."};
-const arrow=d=>`<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${d==="l"?"M11 3L5 9l6 6":"M7 3l6 6-6 6"}"/></svg>`;
+const arrow=(d,z=22)=>`<svg aria-hidden="true" width="${z}" height="${z}" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${d==="l"?"M11 3L5 9l6 6":"M7 3l6 6-6 6"}"/></svg>`;
 /* zvolený den; když už není v předpovědi, platí dnešek */
 let dsel="";const dayOf=v=>v.days.find(d=>d.d===dsel)||v.days[0];
 function graph(title,h,f,col){const q=h.filter(e=>e[f]!=null),n=q.length;if(n<2)return"";const a=q.map(e=>e[f]),today=h[h.length-1].m,pc=f==="p";let lo=pc?0:Math.min(...a),hi=pc?100:Math.max(...a);if(!pc&&hi-lo<4){const m=(hi+lo)/2;lo=m-2;hi=m+2}
@@ -210,7 +212,7 @@ let scr="home",found=null,fq="",fm="";
 const V={
 home(){const p=P();if(!p)return V.place();const c=C(p),k=key(p),v=c.data&&view(c.data,Date.now()/1000),old=Date.now()-c.at>3*3600000,err=errs[k],busy=loading.has(k),many=S.places.length>1;
   const day=v&&dayOf(v),ch=v?v.days.map(d=>change(p,d,v.today)):[],di=v?v.days.indexOf(day):0,cc=ch[di];
-  return`<div class="bar">${many?`<div class="pl"><button data-a="step" data-v="-1" aria-label="Předchozí místo">${arrow("l")}</button><button class="pn" data-go="place" aria-label="${esc(p.name)}, místo ${S.sel+1} z ${S.places.length}, upravit místa"><span class="nn">${p.gps?pin:""}<span>${esc(p.name)}</span></span><span class="dots">${S.places.map((x,i)=>`<i class="${i===S.sel?"on":""}"></i>`).join("")}</span></button><button data-a="step" data-v="1" aria-label="Další místo">${arrow("r")}</button></div>`
+  return`<div class="bar">${many?`<div class="pl"><button data-a="step" data-v="-1" aria-label="Předchozí místo">${arrow("l",28)}</button><button class="pn" data-go="place" aria-label="${esc(p.name)}, místo ${S.sel+1} z ${S.places.length}, upravit místa"><span class="nn">${p.gps?pin:""}<span>${esc(p.name)}</span></span><span class="dots">${S.places.map((x,i)=>`<i class="${i===S.sel?"on":""}"></i>`).join("")}</span></button><button data-a="step" data-v="1" aria-label="Další místo">${arrow("r",28)}</button></div>`
   :`<button class="place" data-go="place">${p.gps?pin:""}<span>${esc(p.name)}</span>${plus}</button>`}<button class="sq" data-go="set" aria-label="Nastavení${updNew()?", je nová verze":""}" style="position:relative"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 6h9M16 6h2M2 14h2M9 14h9"/><circle cx="13.5" cy="6" r="2.4"/><circle cx="6.5" cy="14" r="2.4"/></svg>${updNew()?`<i class="dot"></i>`:""}</button></div>
   ${updNew()&&S.updSkip!==S.upd.n?updBox(1):S.seen!==VER?`<section class="card box"><b>Nové ve verzi ${VER}</b>${CHLOG[0][2].map(x=>`<p class="s">${esc(x)}</p>`).join("")}<button class="btn gh" data-a="seen">Rozumím</button></section>`:""}
   ${v?`<div class="hero"><div><div class="t">${v.temp}</div><div class="cd">${v.desc}</div>${v.feel?`<div class="mu" style="font-size:15px;margin-top:2px">Pocitově ${v.feel}</div>`:""}${v.gust==null?"":`<div class="mu" style="font-size:15px;margin-top:2px">Nárazy ${v.gust} km/h</div>`}</div>${ic(v.kind,v.desc)}</div>
@@ -322,10 +324,14 @@ let dk="";
 function draw(){const q=$("#q");if(q)fq=q.value;const x=$(".hrs"),sx=x?x.scrollLeft:-1,k=S.sel+"|"+dsel;$("#app").innerHTML=V[scr]();const y=$(".hrs");if(y){if(sx>=0&&dk===k)y.scrollLeft=sx;else{const e=y.querySelector('[data-h="6"]');if(e&&y.querySelector('[data-h="0"]')&&dsel)y.scrollLeft=e.offsetLeft-y.offsetLeft}}dk=k}
 function go(s){if(scr==="radar")rstop();scr=s;if(s==="place"){found=null;fq="";fm="";locMsg=""}const q=$("#q");if(q)q.value="";draw();scrollTo(0,0);if(s==="radar"){R.z=0;R.touched=false;R.i=rlast();rgest();radUi();radLoad()}}
 window.pocBack=()=>{if(scr==="home"){if(!dsel)return false;dsel="";draw();return true}go(["wid","log","rep","al"].includes(scr)?"set":"home");return true};
+/* odezva na přepnutí: šipka blikne, obsah přijede ze strany, telefon ťukne */
+function moved(dir,day){const c=dir>0?"inR":"inL",q=day?".hrs,.dn h2,.chg,.gr":".nn,#app>*:not(:first-child)";document.querySelectorAll(q).forEach(e=>e.classList.add(c));
+  const b=$(`[data-a=${day?"dstep":"step"}][data-v="${dir>0?1:-1}"]`);if(b){b.classList.add("hit");setTimeout(()=>b.classList.remove("hit"),160)}if(APP)APP.tap()}
+const step=d=>{const n=S.places.length;if(n<2)return;select((S.sel+d+n)%n);moved(d)};
 /* dnešek se neukládá, ať po půlnoci zůstane dneškem */
 const pick=d=>{const w=view(C(P()).data,Date.now()/1000);dsel=w&&d===w.today?"":d;draw()};
 const A={load:()=>{const p=P(),n=left(p);if(n&&!loading.has(key(p)))toast(errs[key(p)]?"Zkus to znovu za "+n+" s.":"Data jsou čerstvá. Obnovit půjde za "+n+" s.");else load(p)},
-  step:v=>{const n=S.places.length;select((S.sel+ +v+n)%n)},day:v=>pick(v),dstep:v=>{const w=view(C(P()).data,Date.now()/1000),d=w&&w.days[w.days.indexOf(dayOf(w))+ +v];if(d)pick(d.d)},open:v=>{S.sel=+v;save();go("home");auto(P())},del:v=>delPlace(+v),star:v=>{S.main=+v;save();push();auto(S.places[S.main]);draw();toast("Widget a ráno: "+S.places[S.main].name)},
+  step:v=>step(+v),day:v=>{const a=dsel;pick(v);if(a!==dsel)moved(!a||dsel>a&&dsel?1:-1,1)},dstep:v=>{const w=view(C(P()).data,Date.now()/1000),d=w&&w.days[w.days.indexOf(dayOf(w))+ +v];if(d){pick(d.d);moved(+v,1)}},open:v=>{S.sel=+v;save();go("home");auto(P())},del:v=>delPlace(+v),star:v=>{S.main=+v;save();push();auto(S.places[S.main]);draw();toast("Widget a ráno: "+S.places[S.main].name)},
   seen:()=>{S.seen=VER;save();draw()},gps:()=>locate(),later:()=>{S.updSkip=S.upd.n;save();draw()},upd:doUpdate,chk,
   pick:v=>{const r=found[+v];const i=addPlace(r.latitude,r.longitude,r.name,false);if(i<0)return;S.sel=i;save();go("home");auto(P())},
   theme:v=>{S.theme=v;save();paint();draw()},wl:v=>{S.wLight=v==="1";look()},wa:v=>{S.wAlpha=+v;look()},
@@ -346,7 +352,7 @@ document.addEventListener("visibilitychange",wake);mq.addEventListener("change",
 let tk=0;setInterval(()=>{if(document.hidden)return;const e=$("#cd"),u=$("#ucd");if(e)e.textContent=cdT();if(u)u.textContent=ucd();if(++tk%60===0&&scr==="home"&&P()){draw();auto(P())}if(scr==="radar"&&tk%30===0&&!R.play&&!pts.size){radUi();radLoad()}},1000);
 /* přejetí prstem přepne místo (mimo hodiny a lištu míst, ty se posouvají samy) */
 let tx=null;document.addEventListener("touchstart",e=>{const t=e.touches[0];tx=e.touches.length===1&&scr==="home"&&S.places.length>1&&!e.target.closest(".hrs")?[t.clientX,t.clientY]:null},{passive:true});
-document.addEventListener("touchend",e=>{if(!tx)return;const t=e.changedTouches[0],x=t.clientX-tx[0],y=t.clientY-tx[1];tx=null;if(Math.abs(x)>60&&Math.abs(x)>2*Math.abs(y))select(S.sel+(x<0?1:-1))},{passive:true});
+document.addEventListener("touchend",e=>{if(!tx)return;const t=e.changedTouches[0],x=t.clientX-tx[0],y=t.clientY-tx[1];tx=null;if(Math.abs(x)>60&&Math.abs(x)>2*Math.abs(y)){const d=x<0?1:-1;if(S.places[S.sel+d])step(d)}},{passive:true});
 window.addEventListener("online",()=>auto(P()));
 if(!S.seen&&!S.places.length){S.seen=VER;save()}
 if(APP)APP.rainAt(S.rOff);

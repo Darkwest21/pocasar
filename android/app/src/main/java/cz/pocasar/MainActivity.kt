@@ -22,6 +22,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Base64
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.WindowInsets
 import android.webkit.JavascriptInterface
@@ -140,6 +141,10 @@ class MainActivity : Activity() {
                 Alerts.show(applicationContext, t?.first ?: "Dnes nic nehrozí", t?.second ?: "Tohle je jen zkouška. Ráno by telefon mlčel.")
             } catch (e: Exception) { Log.add(this@MainActivity, "zkouška upozornění: " + e) }
         }
+
+        /* jemné ťuknutí při přepnutí místa nebo dne (řídí se nastavením telefonu, bez oprávnění) */
+        @JavascriptInterface
+        fun tap() { runOnUiThread { web.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) } }
 
         /* historie předpovědí, kterou na pozadí nasbíral widget */
         @JavascriptInterface
