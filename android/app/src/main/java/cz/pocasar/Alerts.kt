@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
@@ -41,12 +42,12 @@ class AlertReceiver : BroadcastReceiver() {
     }
 }
 
-/* Ranní upozornění na srážky a mráz. Když nic nehrozí, telefon mlčí. */
+/* Ranní upozornění na srážky, vítr a mráz. Když nic nehrozí, telefon mlčí. */
 object Alerts {
     const val FIRE = "cz.pocasar.RANO"
     private const val LATE = 3 * 3600_000L
 
-    fun on(c: Context) = Weather.prefs(c).let { it.getBoolean("nRain", false) || it.getBoolean("nFrost", false) }
+    fun on(c: Context) = Weather.prefs(c).let { it.getBoolean("nRain", false) || it.getBoolean("nFrost", false) || it.getBoolean("nWind", false) }
 
     fun next(now: Long, minutes: Int, zone: ZoneId): Long {
         val z = Instant.ofEpochMilli(now).atZone(zone)
@@ -73,7 +74,7 @@ object Alerts {
         } catch (e: Exception) { Log.add(c, "ráno: nejde naplánovat: " + e) }
     }
 
-    /* Nadpis a text upozornění, nebo null, když nic nehrozí. Srážky do půlnoci, mráz na 24 hodin dopředu. */
+    /* Nadpis a text upozornění, nebo null, když nic nehrozí. Srážky a vítr do půlnoci, mráz na 24 hodin dopředu. */
     fun text(c: Context, nowMs: Long): Pair<String, String>? {
         val p = Weather.prefs(c)
         val j = JSONObject(p.getString("data", null) ?: return null)
@@ -90,22 +91,29 @@ object Alerts {
         val hm = DateTimeFormatter.ofPattern("H:mm").withZone(zone)
         val at = { k: Int -> hm.format(Instant.ofEpochSecond(time.getLong(0) + k * 3600L)) }
         val midnight = Instant.ofEpochSecond(now).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toEpochSecond()
-        // srážky v hodině začínající v k mají u Open-Meteo čas k+1
-        val rain = { k: Int -> if (k + 1 >= n || prob.isNull(k + 1)) -1 else prob.optDouble(k + 1).roundToInt() }
+        // srážky i nárazy větru v hodině začínající v k mají u Open-Meteo čas k+1
+        val after = { a: JSONArray?, k: Int -> if (a == null || k + 1 >= n || k + 1 >= a.length() || a.isNull(k + 1)) -1 else a.optDouble(k + 1).roundToInt() }
         val titles = ArrayList<String>()
         val lines = ArrayList<String>()
-        if (p.getBoolean("nRain", false)) {
-            val lim = p.getInt("nPct", 50)
-            val best = (first until n).filter { time.getLong(it) < midnight }.maxByOrNull { rain(it) }
-            if (best != null && rain(best) >= lim) {
-                var a = best
-                while (a > first && rain(a - 1) >= lim) a--
-                var b = best
-                while (b + 1 < n && time.getLong(b + 1) < midnight && rain(b + 1) >= lim) b++
-                val what = when (Weather.kind(code.optInt(best, 3), true)) { "snow" -> "Sníh"; "rain" -> "Déšť"; "storm" -> "Bouřka"; else -> "Srážky" }
-                titles.add(what + " " + rain(best) + " %")
-                lines.add("Srážky " + (if (a == first) "už teď" else "od " + at(a)) + " do " + (if (b + 1 < n && time.getLong(b + 1) >= midnight) "půlnoci" else at(b + 1)) + ", nejvíc " + rain(best) + " %.")
-            }
+        // nejhorší hodina dneška a souvislý úsek kolem ní nad hranicí: (hodina, hodnota, "od … do …")
+        fun span(a: JSONArray?, lim: Int): Triple<Int, Int, String>? {
+            val best = (first until n).filter { time.getLong(it) < midnight }.maxByOrNull { after(a, it) } ?: return null
+            if (after(a, best) < lim) return null
+            var from = best
+            while (from > first && after(a, from - 1) >= lim) from--
+            var to = best
+            while (to + 1 < n && time.getLong(to + 1) < midnight && after(a, to + 1) >= lim) to++
+            val end = if (to + 1 < n && time.getLong(to + 1) >= midnight) "půlnoci" else at(to + 1)
+            return Triple(best, after(a, best), (if (from == first) "už teď" else "od " + at(from)) + " do " + end)
+        }
+        if (p.getBoolean("nRain", false)) span(prob, p.getInt("nPct", 50))?.let { (best, v, whenText) ->
+            val what = when (Weather.kind(code.optInt(best, 3), true)) { "snow" -> "Sníh"; "rain" -> "Déšť"; "storm" -> "Bouřka"; else -> "Srážky" }
+            titles.add("$what $v %")
+            lines.add("Srážky $whenText, nejvíc $v %.")
+        }
+        if (p.getBoolean("nWind", false)) span(h.optJSONArray("wind_gusts_10m"), p.getInt("nGust", 50))?.let { (_, v, whenText) ->
+            titles.add("Vítr $v km/h")
+            lines.add("Silné nárazy větru $whenText, nejvíc $v km/h.")
         }
         if (p.getBoolean("nFrost", false)) {
             val day = first until minOf(n, first + 24)

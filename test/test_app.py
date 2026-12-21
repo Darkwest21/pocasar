@@ -10,7 +10,7 @@ def fc(off=3600):
     return {"utc_offset_seconds": off, "timezone": "Europe/Prague",
       "current": {"time": NOW - 300, "temperature_2m": -0.4, "apparent_temperature": -4.6, "weather_code": 2, "is_day": 0},
       "hourly": {"time": [MID + k*3600 for k in range(n)], "temperature_2m": [round(3*math.sin(k/4), 1) for k in range(n)],
-                 "precipitation_probability": [k % 101 for k in range(n)], "weather_code": [[0,2,3,45,61,73,95][k % 7] for k in range(n)], "is_day": [int(8 <= k % 24 < 16) for k in range(n)]},
+                 "precipitation_probability": [k % 101 for k in range(n)], "weather_code": [[0,2,3,45,61,73,95][k % 7] for k in range(n)], "is_day": [int(8 <= k % 24 < 16) for k in range(n)], "wind_gusts_10m": [k + 0.4 for k in range(n)]},
       "daily": {"time": [MID + k*86400 for k in range(7)], "weather_code": [61,3,0,0,2,73,45], "temperature_2m_max": [4,3,2,1,3,-10,0], "temperature_2m_min": [0,-1,-4,-5,-12,-15,-3], "precipitation_probability_max": [70,30,5,0,100,None,20]}}
 BR = """window.CALLS=[];window.PocasarApp=new Proxy({},{get:(t,k)=>(...a)=>{CALLS.push([k,...a]);if(k==='version')return 3;if(k==='notifOk')return true;if(k==='nativeLog')return 'log';if(k==='latest')setTimeout(()=>pocTag(5),20);if(k==='locate')setTimeout(()=>pocLoc({lat:50.087,lon:14.42,name:'Praha'}),20)}});"""
 with sync_playwright() as p:
@@ -39,7 +39,7 @@ with sync_playwright() as p:
     g.goto("http://app/index.html"); assert "Kde chceš počasí" in T(); shot("0-start")
     # ručně zadané město
     g.fill("#q", "zlin"); g.click("text=Hledat"); g.click("text=Zlínský kraj"); g.wait_for_selector(".t")
-    assert T(".t") == "0°", T(".t"); assert "Pocitově −5°" in T(); assert "Polojasno" in T()
+    assert T(".t") == "0°", T(".t"); assert "Pocitově −5°" in T(); assert "Polojasno" in T() and "Nárazy 23 km/h" in T()
     # 22:30 -> za hodinu 23:30 -> hodina 23–24 -> hodnota s časem 24:00 = index 24
     assert T(".rain b").replace("\u00a0", " ") == "24 %", T(".rain b")
     assert T(".hrs div >> nth=0").split() == ["23:00", g.inner_text(".hrs div >> nth=0 >> b"), "24", "%"]
@@ -80,11 +80,40 @@ with sync_playwright() as p:
     assert g.evaluate("CALLS.some(c=>c[0]==='addWidget'&&c[1]==='small')&&CALLS.some(c=>c[0]==='widgetLook'&&c[2]===40)")
     assert g.evaluate("pocBack()") is True; g.click("[aria-label='Co je nového']"); assert "První verze" in T(); g.evaluate("pocBack()")
     g.click("text=Nahlásit problém"); t = g.input_value("#rt"); assert "Praha" not in t and "50.0" not in t; g.evaluate("pocBack()")
+    # radar: falešné snímky ve stejném rozložení jako ČHMÚ (680×460, mapa vlevo dole, popisek přes mapu)
+    MK = """(wet)=>{const c=document.createElement('canvas');c.width=680;c.height=460;const x=c.getContext('2d');
+      x.fillStyle='rgb(252,0,0)';x.fillRect(0,0,680,70);x.fillRect(610,82,70,378);x.fillStyle='rgb(192,192,192)';x.fillRect(560,82,38,40);x.fillStyle='rgb(132,108,156)';x.fillRect(300,300,40,40);
+      const q=rxy(50.087,14.42);if(wet){x.fillStyle='rgb(0,160,0)';x.fillRect(Math.round(q[0])-12,82+Math.round(q[1])-12,24,24)}x.fillStyle='#000';x.fillRect(2,86,200,8);return c.toDataURL().split(',')[1]}"""
+    NOWR = "Math.floor(Date.now()/300000)*300"
+    def feed(wet, fut=True):
+        g.evaluate("([mk,wet,fut])=>{const f=eval(mk),t=%s;pocRad(t,0,f(wet(0)));if(fut)for(let k=1;k<7;k++)pocRad(t+k*600,k*10,f(wet(k)));for(let k=1;k<7;k++)pocRad(t-k*600,0,f(wet(-k)));pocRadEnd('')}" .replace("wet(","W(").replace("([mk,wet,fut])=>{","([mk,wet,fut])=>{const W=eval(wet);") % NOWR, [MK, wet, fut])
+        g.wait_for_function("!R.busy&&!R.wait")
+    g.evaluate("go('home')"); g.click(".rain"); assert "Stahuji radar" in T("#rs") and g.evaluate("CALLS.filter(c=>c[0]==='radar').length") == 1
+    feed("k=>k>=3"); assert "dorazí asi za 25 min" in T("#rs") or "dorazí asi za 30 min" in T("#rs"), T("#rs")
+    assert g.evaluate("R.fr.length") == 13 and T("#rt2") == "poslední snímek"
+    # pixely mimo mapu a popisek se do mapy nedostanou, zelená je třída 5
+    k = g.evaluate("(()=>{const f=R.fr[12],q=rxy(50.087,14.42),n={};for(const v of f.cls)n[v]=(n[v]||0)+1;return[f.cls[Math.round(q[1])*598+Math.round(q[0])],n]})()")
+    assert k[0] == 5 and set(k[1]) == {"0", "5", "17", "18"} and k[1]["5"] == 576, k
+    g.wait_for_timeout(50); shot("20-radar-synt")
+    g.evaluate("(()=>{const r=document.querySelector('#rr');r.value=12;r.dispatchEvent(new Event('input',{bubbles:true}))})()"); assert T("#rt2") == "předpověď +60 min"
+    g.click("#rp"); g.clock.run_for(1500); assert g.evaluate("R.i") != 12; g.click("#rp"); assert g.evaluate("R.play") == 0
+    for a in ("Přiblížit", "Přiblížit", "Oddálit", "Moje místo"): g.click(f"[aria-label='{a}']")
+    b0 = g.evaluate("[R.x,R.y,R.z]"); m = g.locator("#rc").bounding_box(); g.mouse.move(m["x"]+200, m["y"]+200); g.mouse.down(); g.mouse.move(m["x"]+120, m["y"]+160); g.mouse.up()
+    b1 = g.evaluate("[R.x,R.y,R.z]"); assert abs((b1[0]-b0[0])*b0[2]-80) < 1 and b1[2] == b0[2], (b0, b1)
+    for _ in range(12): g.click("[aria-label='Oddálit']")
+    assert g.evaluate("R.z>=rmin()&&R.x>0&&R.x<598")
+    for _ in range(10): g.click("#ro")
+    assert g.evaluate("CALLS.filter(c=>c[0]==='radar').length") == 1
+    for w, e in (("k=>true", "do hodiny nepřestanou"), ("k=>k<2", "přestanou asi za"), ("k=>false", "Do hodiny bez srážek")): feed(w); assert e in T("#rs"), (e, T("#rs"))
+    g.evaluate("R.fr=[]"); feed("k=>true", False); assert T("#rs") == "Teď tu padají srážky."
+    g.evaluate("pocRad(1,0,'nesmysl');pocRadEnd('Radar se nepovedlo stáhnout.')"); g.wait_for_timeout(50); assert g.evaluate("R.fr.length") == 7
+    assert "mimo dosah" in g.evaluate("(()=>{const o=S.places;S.places=[{lat:40,lon:10,name:'Řím'}];const t=radText();S.places=o;return t})()")
+    g.evaluate("pocBack()"); assert g.is_visible(".hero"); g.evaluate("go('set')")
     # ranní upozornění
-    assert g.evaluate("JSON.stringify(CALLS.find(c=>c[0]==='alerts'))") == '["alerts",true,true,390,50]'
-    g.click("text=Ranní upozornění"); g.fill("#nt", "05:45"); g.click("text=70 %"); g.uncheck("#nf"); shot("8-alerts")
-    assert g.evaluate("JSON.stringify(CALLS.filter(c=>c[0]==='alerts').pop())") == '["alerts",true,false,345,70]'
-    g.click("text=Vyzkoušet teď"); assert g.evaluate("CALLS.some(c=>c[0]==='testAlert')"); g.evaluate("pocBack()"); assert "srážky v 05:45" in T()
+    assert g.evaluate("JSON.stringify(CALLS.find(c=>c[0]==='alerts'))") == '["alerts",true,true,true,390,50,50]'
+    g.click("text=Ranní upozornění"); g.fill("#nt", "05:45"); g.click("text=70 %"); g.click("text=65 km/h"); g.uncheck("#nf"); shot("8-alerts")
+    assert g.evaluate("JSON.stringify(CALLS.filter(c=>c[0]==='alerts').pop())") == '["alerts",true,false,true,345,70,65]'
+    g.click("text=Vyzkoušet teď"); assert g.evaluate("CALLS.some(c=>c[0]==='testAlert')"); g.evaluate("pocBack()"); assert "srážky, vítr v 05:45" in T()
     # aktualizace
     g.clock.run_for(61000); g.click("[aria-label='Zkontrolovat aktualizaci']"); g.wait_for_selector("text=Máš nejnovější verzi")
     st["tag"] = "apk-4"; g.clock.run_for(61000); g.click("[aria-label='Zkontrolovat aktualizaci']"); g.wait_for_selector("text=nová verze 4"); shot("5-update")

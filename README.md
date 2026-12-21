@@ -7,4 +7,4 @@ Jednoduché počasí pro Android s widgetem: teplota, srážky za hodinu v % a p
 - `test/test_app.py` – průchod appkou v prohlížeči (Playwright)
 - APK staví GitHub Actions, podpis je v secretu `KLIC` (`heslo:base64 klíče`)
 
-Data: [Open-Meteo.com](https://open-meteo.com/). Písmo: Figtree (OFL).
+Data: [Open-Meteo.com](https://open-meteo.com/), radar [ČHMÚ](https://opendata.chmi.cz/) (CC BY 4.0), hranice Natural Earth. Písmo: Figtree (OFL).

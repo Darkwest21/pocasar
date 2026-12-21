@@ -21,6 +21,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.util.Base64
 import android.view.View
 import android.view.WindowInsets
 import android.webkit.JavascriptInterface
@@ -35,11 +36,13 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var root: FrameLayout
     @Volatile private var lastInstall = 0L
+    private val radarRun = AtomicBoolean(false)
 
     inner class Bridge {
         @JavascriptInterface
@@ -62,6 +65,25 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun pause(minutes: Int) {
             Weather.prefs(applicationContext).edit().putLong("pause", System.currentTimeMillis() + minutes * 60_000L).commit()
+        }
+
+        /* radar: snímky chodí po jednom, na konci počet nebo chyba */
+        @JavascriptInterface
+        fun radar() {
+            if (!radarRun.compareAndSet(false, true)) return
+            Thread {
+                var err = ""
+                try {
+                    val n = Radar.load(applicationContext, System.currentTimeMillis()) { t, lead, png ->
+                        js("window.pocRad&&pocRad(" + t / 1000 + "," + lead + ",'" + Base64.encodeToString(png, Base64.NO_WRAP) + "')")
+                    }
+                    if (n == 0) err = "ČHMÚ teď nemá čerstvé snímky."
+                } catch (e: Exception) {
+                    Log.add(this@MainActivity, "radar: " + e)
+                    err = "Radar se nepovedlo stáhnout."
+                } finally { radarRun.set(false) }
+                js("window.pocRadEnd&&pocRadEnd(" + JSONObject.quote(err) + ")")
+            }.start()
         }
 
         /* záložní kontrola verze bez GitHub API (to má limit dotazů): číslo je v přesměrování */
@@ -87,13 +109,13 @@ class MainActivity : Activity() {
             Widgets.draw(applicationContext)
         }
 
-        /* ranní upozornění: co hlídat, čas v minutách od půlnoci, hranice srážek v % */
+        /* ranní upozornění: co hlídat, čas v minutách od půlnoci, hranice srážek v % a nárazů větru v km/h */
         @JavascriptInterface
-        fun alerts(rain: Boolean, frost: Boolean, at: Int, pct: Int) {
+        fun alerts(rain: Boolean, frost: Boolean, wind: Boolean, at: Int, pct: Int, gust: Int) {
             val c = applicationContext
             val p = Weather.prefs(c)
-            val same = p.getBoolean("nRain", false) == rain && p.getBoolean("nFrost", false) == frost && p.getInt("nAt", -1) == at
-            p.edit().putBoolean("nRain", rain).putBoolean("nFrost", frost).putInt("nAt", at.coerceIn(0, 1439)).putInt("nPct", pct).commit()
+            val same = p.getBoolean("nRain", false) == rain && p.getBoolean("nFrost", false) == frost && p.getBoolean("nWind", false) == wind && p.getInt("nAt", -1) == at
+            p.edit().putBoolean("nRain", rain).putBoolean("nFrost", frost).putBoolean("nWind", wind).putInt("nGust", gust).putInt("nAt", at.coerceIn(0, 1439)).putInt("nPct", pct).commit()
             Alerts.schedule(c, !same)
         }
 

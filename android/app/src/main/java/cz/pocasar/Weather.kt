@@ -23,7 +23,7 @@ object Weather {
 
     fun url(lat: String, lon: String) = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
         "&current=temperature_2m,apparent_temperature,weather_code,is_day" +
-        "&hourly=temperature_2m,precipitation_probability,weather_code,is_day" +
+        "&hourly=temperature_2m,precipitation_probability,weather_code,is_day,wind_gusts_10m" +
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
         "&timezone=auto&timeformat=unixtime&forecast_days=7"
 
