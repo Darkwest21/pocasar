@@ -142,6 +142,15 @@ class MainActivity : Activity() {
             } catch (e: Exception) { Log.add(this@MainActivity, "zkouška upozornění: " + e) }
         }
 
+        /* zdroje předpovědi oddělené čárkou, prázdné = automaticky; po změně se vývoj i data počítají znovu */
+        @JavascriptInterface
+        fun sources(list: String) {
+            if (!Regex("[a-z0-9_,]*").matches(list)) return
+            val p = Weather.prefs(applicationContext)
+            if ((p.getString("src", "") ?: "") == list) return
+            p.edit().putString("src", list).remove("hist").putLong("at", 0L).putLong("try", 0L).commit()
+        }
+
         /* jemné ťuknutí při přepnutí místa nebo dne (řídí se nastavením telefonu, bez oprávnění) */
         @JavascriptInterface
         fun tap() { runOnUiThread { web.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) } }

@@ -21,15 +21,51 @@ object Weather {
     private const val HOUR = 3600L
     fun prefs(c: Context) = c.getSharedPreferences("pocasar", Context.MODE_PRIVATE)
 
-    fun url(lat: String, lon: String) = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+    fun url(lat: String, lon: String, src: String) = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
         "&current=temperature_2m,apparent_temperature,weather_code,is_day" +
         "&hourly=temperature_2m,precipitation_probability,weather_code,is_day,wind_gusts_10m" +
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
-        "&timezone=auto&timeformat=unixtime&forecast_days=8"
+        "&timezone=auto&timeformat=unixtime&forecast_days=15" +
+        (if (src.isEmpty()) "" else "&models=best_match,$src")
 
     fun save(c: Context, json: String, at: Long = System.currentTimeMillis()) {
         prefs(c).edit().putString("data", json).putLong("at", at).commit()
         remember(c, json, at)
+    }
+
+    /* Více zdrojů složí do stejného tvaru, jako má jeden: čísla průměrem, stav počasí prostředním kódem.
+       Kde vybrané zdroje nemají data, doplní se automatika. Stejně počítá index.html. */
+    fun blend(raw: String, src: String): String {
+        if (src.isEmpty()) return raw
+        val j = JSONObject(raw)
+        val models = src.split(",")
+        fun mix(block: String, names: List<String>): JSONObject {
+            val b = j.getJSONObject(block)
+            val time = b.getJSONArray("time")
+            val o = JSONObject().put("time", time)
+            for (n in names) {
+                val base = b.optJSONArray(n + "_best_match")
+                val arrs = models.mapNotNull { b.optJSONArray(n + "_" + it) }
+                val out = JSONArray()
+                for (k in 0 until time.length()) {
+                    val v = if (n == "is_day") emptyList() else arrs.map { num(it, k) }.filter { !it.isNaN() }
+                    val x = when {
+                        v.isEmpty() -> if (base == null) Double.NaN else num(base, k)
+                        n == "weather_code" -> v.sorted()[(v.size - 1) / 2]
+                        else -> v.sum() / v.size
+                    }
+                    if (x.isNaN()) out.put(JSONObject.NULL)
+                    else if (n == "weather_code" || n == "is_day") out.put(x.toInt()) else out.put(x)
+                }
+                o.put(n, out)
+            }
+            return o
+        }
+        return JSONObject().put("utc_offset_seconds", j.optLong("utc_offset_seconds", 0L)).put("timezone", j.getString("timezone"))
+            .put("current", j.getJSONObject("current"))
+            .put("hourly", mix("hourly", listOf("temperature_2m", "precipitation_probability", "weather_code", "is_day", "wind_gusts_10m")))
+            .put("daily", mix("daily", listOf("weather_code", "temperature_2m_max", "temperature_2m_min", "precipitation_probability_max")))
+            .toString()
     }
 
     /* Vývoj předpovědi: pro každý budoucí den si pamatuje poslední předpověď z každého dne, kdy se stahovalo.
@@ -75,17 +111,18 @@ object Weather {
         val t0 = System.currentTimeMillis()
         if (!allowed(t0, p.getLong("pause", 0L), p.getLong("try", 0L))) return false
         p.edit().putLong("try", t0).commit()
+        val src = p.getString("src", "") ?: ""
         var con: HttpURLConnection? = null
         return try {
-            con = URL(url(lat, lon)).openConnection() as HttpURLConnection
+            con = URL(url(lat, lon, src)).openConnection() as HttpURLConnection
             con.connectTimeout = 4000
             con.readTimeout = 4000
             if (con.responseCode == 429) p.edit().putLong("pause", t0 + 30 * 60_000L).commit()
             if (con.responseCode != 200) throw Exception("HTTP " + con.responseCode)
-            val t = con.inputStream.bufferedReader().use { it.readText() }
+            val t = blend(con.inputStream.bufferedReader().use { it.readText() }, src)
             JSONObject(t).getJSONObject("hourly")
             // místo se mohlo během stahování změnit
-            if (p.getString("lat", null) == lat && p.getString("lon", null) == lon) save(c, t)
+            if (p.getString("lat", null) == lat && p.getString("lon", null) == lon && (p.getString("src", "") ?: "") == src) save(c, t)
             true
         } catch (e: Exception) {
             Log.add(c, "widget: stažení selhalo: " + e)

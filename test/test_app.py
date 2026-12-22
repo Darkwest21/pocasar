@@ -12,6 +12,16 @@ def fc(off=3600):
       "hourly": {"time": [MID + k*3600 for k in range(n)], "temperature_2m": [round(3*math.sin(k/4), 1) for k in range(n)],
                  "precipitation_probability": [k % 101 for k in range(n)], "weather_code": [[0,2,3,45,61,73,95][k % 7] for k in range(n)], "is_day": [int(8 <= k % 24 < 16) for k in range(n)], "wind_gusts_10m": [k + 0.4 for k in range(n)]},
       "daily": {"time": [MID + k*86400 for k in range(7)], "weather_code": [61,3,0,0,2,73,45], "temperature_2m_max": [4,3,2,1,3,-10,0], "temperature_2m_min": [0,-1,-4,-5,-12,-15,-3], "precipitation_probability_max": [70,30,5,0,100,None,20]}}
+def multi(u):
+    """Odpověď pro více zdrojů: každý model posune hodnoty, ICON končí po 3 dnech."""
+    j = fc(); ms = u.split("&models=")[1].split(","); add = {m: 10 * i for i, m in enumerate(ms)}
+    for b, step in (("hourly", 24), ("daily", 1)):
+        o = {"time": j[b]["time"]}
+        for n, a in j[b].items():
+            if n == "time": continue
+            for m in ms: o[f"{n}_{m}"] = [None if v is None or (m == "icon_seamless" and k >= 3 * step) or (n.startswith("wind") and "aifs" in m) else v if n in ("weather_code", "is_day") else v + add[m] for k, v in enumerate(a)]
+        j[b] = o
+    return j
 BR = """window.CALLS=[];window.PocasarApp=new Proxy({},{get:(t,k)=>(...a)=>{CALLS.push([k,...a]);if(k==='version')return 3;if(k==='notifOk')return true;if(k==='hist')return window.HIST||'{}';if(k==='nativeLog')return 'log';if(k==='latest')setTimeout(()=>pocTag(5),20);if(k==='locate')setTimeout(()=>pocLoc({lat:50.087,lon:14.42,name:'Praha'}),20)}});"""
 with sync_playwright() as p:
     b = p.chromium.launch()
@@ -22,8 +32,8 @@ with sync_playwright() as p:
         if not st["ok"]: return route.abort()
         H = {"Access-Control-Allow-Origin": "*"}
         if "/v1/forecast" in u:
-            st["n"] += 1
-            return route.fulfill(json=fc(), headers=H, status=st["code"])
+            st["n"] += 1; st["url"] = u
+            return route.fulfill(json=multi(u) if "&models=" in u else fc(), headers=H, status=st["code"])
         if "/v1/search" in u: return route.fulfill(json={"results": [{"name": "Zlín", "latitude": 49.22, "longitude": 17.66, "admin1": "Zlínský kraj", "country": "Česko"}]}, headers=H)
         if "api.github.com" in u: return route.fulfill(status=st["gh"], json={"tag_name": st["tag"], "assets": [{"name": "pocasar.apk", "size": 2200000, "browser_download_url": "https://github.com/Darkwest21/pocasar/releases/download/apk-4/pocasar.apk"}]}, headers=H)
         return route.continue_()
@@ -83,9 +93,7 @@ with sync_playwright() as p:
     shot("9-places-home")
     for _ in range(20): g.click("[aria-label='Další místo']"); g.click("[aria-label='Předchozí místo']")
     SW = "([a,b,q])=>{const e=document.querySelector(q),t=x=>new Touch({identifier:1,target:e,clientX:x,clientY:300});e.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,touches:[t(a)],changedTouches:[t(a)]}));e.dispatchEvent(new TouchEvent('touchend',{bubbles:true,touches:[],changedTouches:[t(b)]}))}"
-    g.evaluate(SW, [100, 300, ".hero"]); assert SEL() == "Zlín"
-    g.evaluate(SW, [300, 100, ".hrs"]); assert SEL() == "Zlín"
-    g.evaluate(SW, [300, 100, ".hero"]); assert SEL() == "Praha"
+    g.evaluate(SW, [100, 300, ".hero"]); assert SEL() == "Praha"  # přejetí prstem místo nemění
     g.evaluate(SW, [300, 100, ".hero"]); assert SEL() == "Praha"
     # brzda: divoké klepání na obnovit
     for _ in range(15): g.click(".foot")
@@ -103,6 +111,18 @@ with sync_playwright() as p:
     n = st["n"]; g.evaluate("pocLoc({lat:50.095,lon:14.43,name:'Praha'})"); g.wait_for_timeout(80); assert st["n"] == n
     g.evaluate("pocLoc({lat:50.4,lon:14.42,name:'Kralupy'})"); g.wait_for_timeout(120); assert st["n"] == n + 1 and LAST() == "50.4,14.42"
     g.evaluate("pocLoc({lat:50.087,lon:14.42,name:'Praha'})"); g.wait_for_timeout(120)
+    # přetažení míst myší i klávesnicí; hvězdička a vybrané místo drží
+    g.evaluate("(()=>{addPlace(41,10,'M1',false);addPlace(42,10,'M2',false);go('place')})()"); NM = lambda: g.locator(".nm b").all_inner_texts()
+    assert NM() == ["Praha", "M1", "M2"]; star = g.evaluate("S.places[S.main].name"); cur0 = g.evaluate("P().name")
+    def drag(a, rows):
+        bb = g.locator(".grip").nth(a).bounding_box(); y = bb["y"] + bb["height"] / 2; x_ = bb["x"] + 20; hh = g.locator(".pr").first.bounding_box()["height"]
+        g.mouse.move(x_, y); g.mouse.down(); g.mouse.move(x_, y + rows * hh * .5); g.mouse.move(x_, y + rows * hh); 
+    drag(0, 2); g.wait_for_timeout(250); shot("61-drag"); g.mouse.up(); assert NM() == ["M1", "M2", "Praha"], NM()
+    drag(2, -1); g.mouse.up(); assert NM() == ["M1", "Praha", "M2"]; drag(1, 9); g.mouse.up(); assert NM() == ["M1", "M2", "Praha"]
+    drag(0, 0.3); g.mouse.up(); assert NM() == ["M1", "M2", "Praha"]
+    g.focus(".grip >> nth=2"); g.keyboard.press("ArrowUp"); g.keyboard.press("ArrowUp"); assert NM() == ["Praha", "M1", "M2"]
+    assert g.evaluate("S.places[S.main].name") == star and g.evaluate("P().name") == cur0
+    g.evaluate("delPlace(2);delPlace(1);go('home')")
     # strop 8 míst
     assert g.evaluate("(()=>{for(let i=0;i<12;i++)addPlace(40+i,10,'M'+i,false);const n=S.places.length;while(S.places.length>1)delPlace(1);return n})()") == 8
     assert g.evaluate("Object.keys(S.cache).length") == 1
@@ -121,6 +141,21 @@ with sync_playwright() as p:
     assert g.evaluate("CALLS.some(c=>c[0]==='addWidget'&&c[1]==='small')&&CALLS.some(c=>c[0]==='widgetLook'&&c[2]===40)")
     assert g.evaluate("pocBack()") is True; g.click("[aria-label='Co je nového']"); assert "První verze" in T(); g.evaluate("pocBack()")
     g.click("text=Nahlásit problém"); t = g.input_value("#rt"); assert "Praha" not in t and "50.0" not in t; g.evaluate("pocBack()")
+    # zdroje předpovědi: stahuje se až po odchodu, čísla jsou průměr, chybějící dny doplní automatika
+    g.clock.run_for(61000); g.evaluate("go('home')"); g.wait_for_timeout(100); base = g.evaluate("view(C(P()).data,Date.now()/1000).days.map(d=>d.v)")
+    g.evaluate("go('set')"); g.click("text=Zdroj předpovědi"); n = st["n"]
+    g.check("[data-src=ecmwf_ifs025]"); g.check("[data-src=icon_seamless]"); assert not g.is_checked("[data-src='']") and st["n"] == n; shot("60-src")
+    g.evaluate("pocBack()"); g.wait_for_timeout(150); assert "Průměr: ECMWF, ICON" in T() and st["n"] > n and st["url"].endswith("&models=best_match,ecmwf_ifs025,icon_seamless"), st
+    assert g.evaluate("CALLS.filter(c=>c[0]==='sources').pop()[1]") == "ecmwf_ifs025,icon_seamless"
+    v = g.evaluate("view(C(P()).data,Date.now()/1000).days.map(d=>d.v)")
+    assert abs(v[0][0] - base[0][0] - 15) < 1e-9 and abs(v[4][0] - base[4][0] - 10) < 1e-9, (v, base)
+    g.click("text=Zdroj předpovědi"); g.uncheck("[data-src=ecmwf_ifs025]"); g.uncheck("[data-src=icon_seamless]"); assert g.is_checked("[data-src='']")
+    g.evaluate("pocBack()"); g.wait_for_timeout(150); assert "models" not in st["url"] and "Automaticky" in T(); g.clock.run_for(61000)
+    # 14 dní dopředu
+    assert "forecast_days=15" in st["url"]
+    n15 = g.evaluate("""(()=>{const j=JSON.parse(JSON.stringify(C(P()).data)),h=j.hourly,d=j.daily;const t0=h.time[0],D=d.time[0];for(const n in h)h[n]=Array.from({length:360},(_,k)=>n==='time'?t0+k*3600:h[n][k%160]);for(const n in d)d[n]=Array.from({length:15},(_,k)=>n==='time'?D+k*86400:d[n][k%5]);
+      S.cache[key(P())]={data:j,at:Date.now()};go('home');return[document.querySelectorAll('.days button').length,document.querySelectorAll('.hrs>div').length,document.querySelectorAll('.days button')[14].innerText,scrollTo(0,1200)]})()""")
+    assert n15[0] == 15 and n15[1] == 360 - 22 and n15[2].startswith("Po 4. 1."), n15; shot("62-14dni"); g.evaluate("go('set')")
     # radar: falešné snímky ve stejném rozložení jako ČHMÚ (680×460, mapa vlevo dole, popisek přes mapu)
     MK = """(wet)=>{const c=document.createElement('canvas');c.width=680;c.height=460;const x=c.getContext('2d');
       x.fillStyle='rgb(252,0,0)';x.fillRect(0,0,680,70);x.fillRect(610,82,70,378);x.fillStyle='rgb(192,192,192)';x.fillRect(560,82,38,40);x.fillStyle='rgb(132,108,156)';x.fillRect(300,300,40,40);
@@ -179,7 +214,7 @@ with sync_playwright() as p:
     n = st["n"]; g.evaluate("(async()=>{for(let i=0;i<60;i++)await load({lat:i,lon:1,name:'x'})})()"); g.wait_for_timeout(1500); assert st["n"] - n <= 30, st["n"] - n
     # pravidla výpočtu na náhodných časech
     bad = g.evaluate("""j=>{const o=[];for(let n=0;n<500;n++){const now=j.hourly.time[0]+Math.random()*165*3600,v=view(j,now),i=Math.floor((now-j.hourly.time[0])/3600);
-      const hz=v.hours[1];if(hz&&v.rain!==hz.p)o.push('rain '+now);if(i<165&&v.rain!==j.hourly.precipitation_probability[i+2]+' %')o.push('idx '+now);if(v.days.length>7||v.days[0].d!==v.today||v.days.some(d=>!v.hours.some(h=>h.d===d.d)))o.push('len')}
+      const hz=v.hours[1];if(hz&&v.rain!==hz.p)o.push('rain '+now);if(i<165&&v.rain!==j.hourly.precipitation_probability[i+2]+' %')o.push('idx '+now);if(v.days.length>15||v.days[0].d!==v.today||v.days.some(d=>!v.hours.some(h=>h.d===d.d)))o.push('len')}
       if(view(j,j.hourly.time[0]-1)||view(j,j.hourly.time[167]+3600))o.push('mimo rozsah');for(let c=0;c<100;c++)for(const d of[0,1])if(!document.getElementById('i-'+kind(c,d)))o.push('ikona '+c);return o}""", fc())
     assert not bad, bad[:5]
     for w in (320, 360, 430):
