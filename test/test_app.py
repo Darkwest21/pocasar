@@ -22,7 +22,40 @@ def multi(u):
             for m in ms: o[f"{n}_{m}"] = [None if v is None or (m == "icon_seamless" and k >= 3 * step) or (n.startswith("wind") and "aifs" in m) else v if n in ("weather_code", "is_day") else v + add[m] for k, v in enumerate(a)]
         j[b] = o
     return j
-BR = """window.CALLS=[];window.PocasarApp=new Proxy({},{get:(t,k)=>(...a)=>{CALLS.push([k,...a]);if(k==='version')return 3;if(k==='notifOk')return true;if(k==='hist')return window.HIST||'{}';if(k==='nativeLog')return 'log';if(k==='latest')setTimeout(()=>pocTag(5),20);if(k==='locate')setTimeout(()=>pocLoc({lat:50.087,lon:14.42,name:'Praha'}),20)}});"""
+# ---- přesnost: měření ČHMÚ a dřívější předpovědi s předem danou chybou ----
+import datetime as dt
+SRCM = ["best_match","ecmwf_ifs025","ecmwf_aifs025_single","icon_seamless","gfs_seamless","gem_seamless","ukmo_seamless"]
+UT = dt.timezone.utc; LASTD = dt.date(2026, 12, 19)
+truth = lambda d: (5 + d.toordinal() % 7 + .3, -3 + d.toordinal() % 5 - .2, [0, 0, 2.5, 0.2][d.toordinal() % 4])
+def chmi(u):
+    n = u.split("/")[-1]
+    if n.startswith("meta1-"):
+        if n != "meta1-20261219.json": return 404, ""
+        rows = [["0-203-0-9", "X", "Jen srážky", 14.43, 50.09, 200.0, ""], ["0-203-0-1", "Y", "Praha test", 14.5, 50.1, 200.0, ""], ["0-20000-0-2", "Z", "Daleko", 17.6, 49.2, 200.0, ""]]
+        return 200, json.dumps({"data": {"data": {"header": "WSI,GH_ID,FULL_NAME,GEOGR1,GEOGR2,ELEVATION,BEGIN_DATE", "values": rows}}})
+    m = re.fullmatch(r"dly-(0-\d+-0-\d+)-(\d{4})(\d\d)\.json", n); w, y, mo = m[1], int(m[2]), int(m[3])
+    if (mo == 12) != ("/daily/dly" in u) or w == "0-20000-0-2": return 404, ""
+    v = []; d = dt.date(y, mo, 1)
+    while d.month == mo and d <= LASTD:
+        x = truth(d)
+        for e, h, q in (("TMA", 20, x[0]), ("TMI", 20, x[1]), ("SRA", 6, x[2])):
+            if e == "SRA" or w == "0-203-0-1": v.append([w, e, f"{h:02}:00", f"{d}T{h:02}:00:00Z", "" if d == dt.date(2026, 12, 5) and e == "TMA" else q, "", 0.0])
+        d += dt.timedelta(1)
+    return 200, json.dumps({"data": {"data": {"header": "STATION,ELEMENT,VTYPE,DT,VAL,FLAG,QUALITY", "values": v}}})
+def prev(u):
+    a, b = (dt.datetime.fromisoformat(re.search(k + r"=([\d-]+)", u)[1]).replace(tzinfo=UT) for k in ("start_date", "end_date")); n = int((b - a).days + 1) * 24
+    H = {"time": [int(a.timestamp()) + 3600 * k for k in range(n)]}
+    for l in (1, 3, 7):
+        for i, m in enumerate(SRCM):
+            T, R = [], []
+            for k in range(n):
+                z = a + dt.timedelta(hours=k); dT = (z + dt.timedelta(hours=3)).date(); dR = (z - dt.timedelta(hours=7)).date(); x = truth(dT); wet = truth(dR)[2] >= .5
+                if i and dR.toordinal() % (i + 2) == 0: wet = not wet  # každý model se plete jinak často
+                off = i * l * .5; T.append(x[0] + off if (z.hour == 13) else x[1] - off if z.hour == 5 else (x[0] + x[1]) / 2); R.append((1.0 if wet else .1) if z.hour == 12 else 0)
+            if l == 7 and m in ("icon_seamless", "ukmo_seamless"): T = R = [None] * n
+            H[f"temperature_2m_previous_day{l}_{m}"] = T; H[f"precipitation_previous_day{l}_{m}"] = R
+    return 200, json.dumps({"hourly": H})
+BR = """window.CALLS=[];window.PocasarApp=new Proxy({},{get:(t,k)=>(...a)=>{CALLS.push([k,...a]);if(k==='version')return 3;if(k==='fetch')window.fetch(a[1]).then(r=>r.text().then(t=>pocGet(a[0],r.status,t)),()=>pocGet(a[0],0,''));if(k==='notifOk')return true;if(k==='hist')return window.HIST||'{}';if(k==='nativeLog')return 'log';if(k==='latest')setTimeout(()=>pocTag(5),20);if(k==='locate')setTimeout(()=>pocLoc({lat:50.087,lon:14.42,name:'Praha'}),20)}});"""
 with sync_playwright() as p:
     b = p.chromium.launch()
     x = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1.5, timezone_id="Europe/Prague", locale="cs-CZ")
@@ -31,9 +64,11 @@ with sync_playwright() as p:
         u = route.request.url
         if not st["ok"]: return route.abort()
         H = {"Access-Control-Allow-Origin": "*"}
-        if "/v1/forecast" in u:
+        if "/v1/forecast" in u and "previous-runs" not in u:
             st["n"] += 1; st["url"] = u
             return route.fulfill(json=multi(u) if "&models=" in u else fc(), headers=H, status=st["code"])
+        if "opendata.chmi.cz/meteorology/climate" in u or "previous-runs" in u:
+            st.setdefault("acc", []).append(u); c, body = (prev if "previous" in u else chmi)(u); return route.fulfill(status=c, body=body, headers=H)
         if "/v1/search" in u: return route.fulfill(json={"results": [{"name": "Zlín", "latitude": 49.22, "longitude": 17.66, "admin1": "Zlínský kraj", "country": "Česko"}]}, headers=H)
         if "api.github.com" in u: return route.fulfill(status=st["gh"], json={"tag_name": st["tag"], "assets": [{"name": "pocasar.apk", "size": 2200000, "browser_download_url": "https://github.com/Darkwest21/pocasar/releases/download/apk-4/pocasar.apk"}]}, headers=H)
         return route.continue_()
@@ -151,8 +186,34 @@ with sync_playwright() as p:
     assert abs(v[0][0] - base[0][0] - 15) < 1e-9 and abs(v[4][0] - base[4][0] - 10) < 1e-9, (v, base)
     g.click("text=Zdroj předpovědi"); g.uncheck("[data-src=ecmwf_ifs025]"); g.uncheck("[data-src=icon_seamless]"); assert g.is_checked("[data-src='']")
     g.evaluate("pocBack()"); g.wait_for_timeout(150); assert "models" not in st["url"] and "Automaticky" in T(); g.clock.run_for(61000)
+    # porovnání zdrojů: jeden dotaz, shoda a neshoda
+    n = st["n"]; g.click("text=Porovnání zdrojů"); g.wait_for_selector(".cmp"); assert st["n"] == n + 1 and st["url"].count("seamless") == 4
+    assert g.locator(".cmp>div").count() == 7 and "Zdroje se neshodnou: srážky od 70 do 130" in T().replace("\u00a0", " "), T()
+    assert "používáš" in T(".cmp>div >> nth=0"); g.click("[aria-label='Další den']"); assert "Úterý 22. 12." in T(".dn"); shot("70-cmp")
+    for _ in range(4): g.click("[aria-label='Další den']")
+    assert "tak daleko nevidí" in T(".cmp>div >> nth=3"); assert st["n"] == n + 1; g.evaluate("dsel=''")
+    # přesnost proti měření: přeskočí stanici bez teplot, spočítá trefené dny a chybu teploty
+    g.click("text=Přesnost"); g.wait_for_timeout(1500); assert g.locator(".acc").count(), (T(), g.evaluate("LG.slice(-4)"), st.get("acc"))
+    days = [LASTD - dt.timedelta(k) for k in range(60)]; days = [d for d in days if d != dt.date(2026, 12, 5)]
+    def expect(i, per, l):
+        D = days[:per]; return sum(not (i and d.toordinal() % (i + 2) == 0) for d in D), i * l * .5
+    def check(per, l):
+        txt = g.locator(".acc>div").all_inner_texts()[1:]
+        for i, name in enumerate(["Automatika", "ECMWF", "ECMWF AI", "ICON", "GFS", "GEM", "UKMO"]):
+            row = next(x for x in txt if x.split("\n")[0] == name).replace("\u00a0", " ")
+            if l == 7 and i in (3, 6): assert "nevidí" in row; continue
+            h, e = expect(i, per, l); assert f"{h} z {per} dní" in row and "±" + f"{e:.1f}".replace(".", ",") + "°" in row, (per, l, row, h, e)
+        assert txt[0].startswith("Automatika")
+    check(30, 1); assert "Praha test, 6 km" in T() and "Srážky nejlíp trefil: Automatika" in T(); shot("71-acc")
+    g.click("text='Týden' >> nth=0"); check(7, 1); g.click("text='Týden' >> nth=1"); check(7, 7); g.click("text='3 dny'"); check(7, 3); g.click("text='Měsíc'"); check(30, 3)
+    na = len(st["acc"]); g.click("text='Týden' >> nth=0"); assert len(st["acc"]) == na
+    g.click("text='3 měsíce'"); g.wait_for_selector(".acc", timeout=9000); assert "z 80 dní" in T() or "z 79 dní" in T() or "z 90 dní" in T(), T()
+    g.evaluate("S.src=['ecmwf_ifs025','gfs_seamless'];draw()"); assert "Tvůj průměr" in T(".acc"); g.evaluate("S.src=[];draw()")
+    # mimo Česko
+    g.evaluate("(()=>{S.places.push({lat:46.48,lon:30.73,name:'Oděsa'});S.sel=S.places.length-1;go('cmp')})()"); g.wait_for_selector("text=Pro Oděsa přesnost spočítat nejde", timeout=9000)
+    g.evaluate("CM.tab='f';delPlace(S.places.length-1);S.sel=0;go('set')")
     # 14 dní dopředu
-    assert "forecast_days=15" in st["url"]
+    assert "forecast_days=15" in st["url"]; g.evaluate("go('home')")
     n15 = g.evaluate("""(()=>{const j=JSON.parse(JSON.stringify(C(P()).data)),h=j.hourly,d=j.daily;const t0=h.time[0],D=d.time[0];for(const n in h)h[n]=Array.from({length:360},(_,k)=>n==='time'?t0+k*3600:h[n][k%160]);for(const n in d)d[n]=Array.from({length:15},(_,k)=>n==='time'?D+k*86400:d[n][k%5]);
       S.cache[key(P())]={data:j,at:Date.now()};go('home');return[document.querySelectorAll('.days button').length,document.querySelectorAll('.hrs>div').length,document.querySelectorAll('.days button')[14].innerText,scrollTo(0,1200)]})()""")
     assert n15[0] == 15 and n15[1] == 360 - 22 and n15[2].startswith("Po 4. 1."), n15; shot("62-14dni"); g.evaluate("go('set')")

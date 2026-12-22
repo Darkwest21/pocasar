@@ -53,6 +53,9 @@ button,input{font:inherit;color:inherit}button{border:0;background:none;padding:
 .chg{width:100%;min-height:44px;display:flex;justify-content:center;align-items:center;gap:6px;padding:0 12px;font-size:14px;color:var(--mu)}.chg.sig{color:var(--mk);font-weight:600}.mk{color:var(--mk);font-size:13px;font-weight:600;white-space:nowrap}
 .gr{padding:16px 3px 10px}.gr h2{margin:0 0 4px 15px;font-size:16px}.gr svg{display:block;width:100%}.gr text{fill:var(--ink);text-anchor:middle}.gr .l{fill:var(--mu)}
 .dot{position:absolute;top:8px;right:8px;width:10px;height:10px;border-radius:50%;background:var(--i-sun)}
+.cmp,.acc{padding:6px 18px}.cmp div{display:grid;grid-template-columns:1fr 44px 34px 38px;align-items:center;column-gap:8px;padding:9px 0}.cmp b{grid-column:1/-1;font-weight:600}.cmp div>span:nth-child(n+3){text-align:right}
+.bw{height:10px;border-radius:5px;background:var(--ln);overflow:hidden}.bw i{display:block;height:100%;border-radius:5px;background:var(--ac)}.use{font-size:13px;font-weight:500;color:var(--ac)}.far2{grid-column:1/-1;font-size:14px}
+.acc div{display:grid;grid-template-columns:1fr 104px 62px;align-items:center;min-height:46px;column-gap:8px}.acc div:first-child{min-height:36px;font-size:14px}.acc div>span:nth-child(n+2){text-align:right}.acc b{font-weight:600}.acc .far2{grid-column:2/-1;text-align:right}.win{color:var(--ac);font-weight:700}.acc .me{margin:0 -10px;padding:0 10px;border-radius:14px;background:var(--hl)}
 .pr{gap:4px}.pr.drag{position:relative;z-index:2;background:var(--hl);border-radius:14px;box-shadow:0 6px 18px #0006}.grip{touch-action:none;cursor:grab}
 .ib{width:44px;height:44px;flex:none;display:grid;place-items:center}.nm{flex:1;min-width:0;min-height:52px;text-align:left}.nm b{overflow:hidden;text-overflow:ellipsis}.btn:disabled{opacity:.6}
 .map{position:relative;overflow:hidden}.map canvas{display:block;width:100%;height:min(52vh,460px);touch-action:none}
@@ -76,7 +79,8 @@ textarea{width:100%;height:46vh;border-radius:16px;border:1.5px solid var(--ln);
 <script>
 "use strict";
 const APP=window.PocasarApp||null,GH="Darkwest21/pocasar";
-const CHLOG=[["1.7","23. 12. 2026",["Předpověď na 14 dní dopředu","Výběr zdroje předpovědi v Nastavení, z více zdrojů se udělá průměr","Pořadí míst změníš přetažením za úchyt","Místo se přepíná jen šipkami, přejetí prstem je vypnuté"]],
+const CHLOG=[["1.8","23. 12. 2026",["Porovnání zdrojů: co který předpovídá na zvolený den","Přesnost zdrojů za týden, měsíc a 3 měsíce proti skutečnému měření ČHMÚ"]],
+["1.7","23. 12. 2026",["Předpověď na 14 dní dopředu","Výběr zdroje předpovědi v Nastavení, z více zdrojů se udělá průměr","Pořadí míst změníš přetažením za úchyt","Místo se přepíná jen šipkami, přejetí prstem je vypnuté"]],
 ["1.6","22. 12. 2026",["Hodiny jedou plynule přes půlnoc a zvolený den se mění podle toho, kam posuneš","Ikonka deště se už neukazuje u dne s 0 % srážek","Po aktualizaci už nevyskakují novinky, najdeš je jen tady"]],
 ["1.5","22. 12. 2026",["Větší šipky u míst","Přepnutí místa i dne je vidět a jemně ťukne"]],
 ["1.4","22. 12. 2026",["Klepni na den a uvidíš ho po hodinách, dnešek do půlnoci","Šipky pro přepínání míst","Vývoj předpovědi: značka u dnů, porovnání se včerejškem a graf po klepnutí","U ikonky už nesvítí červené číslo"]],
@@ -149,6 +153,52 @@ async function load(p){if(!p)return;const k=key(p),n=Date.now();if(loading.has(k
     if(APP&&!S.nAsk){S.nAsk=1;save();alerts();if(!APP.notifOk())APP.askNotif()}}
   catch(e){L("počasí: "+e.message);if(/\b429\b/.test(e.message)){S.rl=Date.now()+1800000;save();if(APP)APP.pause(30);errs[k]="Zdroj počasí si dává pauzu do "+hhmm(S.rl)+"."}else errs[k]=navigator.onLine===false?"Jsi bez internetu.":"Počasí se nepovedlo stáhnout."}
   loading.delete(k);redraw()}
+/* ---------- porovnání zdrojů ---------- */
+const ALL=[["best_match","Automatika"],...SRC.map(x=>[x[0],x[1]])];
+const CM={tab:"f",per:30,lead:1,f:{},a:{},busy:"",err:""};
+const FD="weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max";
+/* co kdo předpovídá: jeden dotaz na místo, drží se půl hodiny */
+async function cmpLoad(){const p=P();if(!p)return;const k=key(p),c=CM.f[k];if((c&&Date.now()-c.at<1800000)||CM.busy)return;CM.busy="f";CM.err="";cmpDraw();
+  try{const j=await getj(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&daily=${FD}&timezone=auto&timeformat=unixtime&forecast_days=15&models=${ALL.map(x=>x[0]).join(",")}`);const d=j.daily;
+    CM.f[k]={at:Date.now(),d:d.time.map((t,i)=>({d:new Date((t+j.utc_offset_seconds)*1000).toISOString().slice(0,10),v:ALL.map(([m])=>["precipitation_probability_max","temperature_2m_max","temperature_2m_min"].map(n=>{const a=d[n+"_"+m];return a&&a[i]!=null?a[i]:null}))}))}}
+  catch(e){L("porovnání: "+e.message);CM.err=navigator.onLine===false?"Jsi bez internetu.":"Zdroje se nepovedlo stáhnout."}
+  CM.busy="";cmpDraw();/* mezitím se mohla změnit volba */if(!CM.err&&scr==="cmp")cmpGo()}
+/* ---------- přesnost: předpovědi vydané dřív proti měření stanice ČHMÚ ---------- */
+const gets={};let getN=0;window.pocGet=(id,s,t)=>{const f=gets[id];delete gets[id];if(f)f([s,t])};
+const nget=u=>new Promise(ok=>{const id=++getN;gets[id]=ok;APP.fetch(id,u)});
+async function ngetj(u,soft){const[s,t]=await nget(u);if(s===404&&soft)return null;if(s!==200)throw new Error(s?"HTTP "+s:"spojení selhalo");return JSON.parse(t)}
+const CHD="https://opendata.chmi.cz/meteorology/climate/recent/",DAY=864e5,iso=t=>new Date(t).toISOString().slice(0,10),LEADS=[1,3,7],WET=.5;
+/* Měření stanice: {den:[max,min,srážky]}. Max a min platí 20–20 UTC, srážky od 6 UTC toho dne do 6 UTC dalšího. */
+function obsOf(j,o={}){const V=j.data.data,h=V.header.split(","),[e,t,v]=["ELEMENT","DT","VAL"].map(n=>h.indexOf(n)),ix={TMA:0,TMI:1,SRA:2};for(const r of V.values){const i=ix[r[e]];if(i===undefined||typeof r[v]!=="number")continue;const d=r[t].slice(0,10);(o[d]=o[d]||[null,null,null])[i]=r[v]}return o}
+async function month(w,ym){const n=`dly-${w}-${ym}.json`,cur_=iso(Date.now()).slice(0,7).replace("-","")===ym,a=CHD+"data/daily/"+n,b=CHD+`data/daily/${ym.slice(4)}/`+n;return await ngetj(cur_?a:b,1)||await ngetj(cur_?b:a,1)}
+/* nejbližší stanice do 40 km, která měří teploty i srážky */
+async function station(p){let m=null;for(let i=1;i<6&&!m;i++)m=await ngetj(CHD+`metadata/meta1-${iso(Date.now()-i*DAY).replace(/-/g,"")}.json`,1);if(!m)throw new Error("seznam stanic není");
+  const V=m.data.data,h=V.header.split(","),[w,n,x,y]=["WSI","FULL_NAME","GEOGR1","GEOGR2"].map(q=>h.indexOf(q));
+  const near=V.values.map(r=>({w:r[w],n:r[n],lat:+r[y],lon:+r[x]})).map(s=>({...s,km:km(p,s)})).filter(s=>s.km<40).sort((a,b)=>a.km-b.km).slice(0,10);
+  const from=iso(Date.now()-12*DAY),ym=from.slice(0,7).replace("-","");
+  for(const s of near){const j=await month(s.w,ym);if(!j)continue;const o=obsOf(j),full=Object.values(o).filter(v=>v.every(q=>q!=null)).length;if(full>=Math.min(8,+from.slice(8)*.6))return s}return null}
+/* z hodin modelu stejné denní hodnoty, jaké měří stanice; neúplný den = null */
+function dayOfModel(T,R,t0,d){const a=(Date.parse(d)/1000-t0)/3600,cut=(A,i,n)=>{if(!A||i<0||i+n>A.length)return null;const s=A.slice(i,i+n);return s.some(x=>x==null)?null:s};
+  const t=cut(T,a-3,24),r=cut(R,a+7,24);return[t?Math.max(...t):null,t?Math.min(...t):null,r?r.reduce((x,y)=>x+y,0):null]}
+async function accLoad(){const p=P();if(!p||!APP)return;const k=key(p)+"|"+(CM.per>30?92:30);if(CM.a[k]||CM.busy)return;CM.busy="a";CM.err="";cmpDraw();
+  try{const s=await station(p);if(!s)CM.a[k]={none:1};else{const n=CM.per>30?92:30,end=Date.now()-DAY,o={},ms=new Set();for(let i=0;i<n+3;i++)ms.add(iso(end-i*DAY).slice(0,7).replace("-",""));
+      for(const m of ms){const j=await month(s.w,m);if(j)obsOf(j,o)}
+      const days=Object.keys(o).filter(d=>o[d].every(x=>x!=null)).sort().slice(-(n===92?90:30));if(days.length<5)throw new Error("málo měření");
+      const a=iso(Date.parse(days[0])-DAY),b=iso(Date.parse(days[days.length-1])+DAY),vars=LEADS.flatMap(l=>["temperature_2m","precipitation"].map(x=>`${x}_previous_day${l}`)).join(",");
+      const j=await ngetj(`https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${s.lat.toFixed(4)}&longitude=${s.lon.toFixed(4)}&hourly=${vars}&start_date=${a}&end_date=${b}&timezone=GMT&timeformat=unixtime&models=${ALL.map(x=>x[0]).join(",")}`),H=j.hourly;
+      const f={};for(const l of LEADS)for(const[m]of ALL)f[l+m]=days.map(d=>dayOfModel(H[`temperature_2m_previous_day${l}_${m}`],H[`precipitation_previous_day${l}_${m}`],H.time[0],d));
+      CM.a[k]={s,days,o:days.map(d=>o[d]),f}}}
+  catch(e){L("přesnost: "+e.message);CM.err=navigator.onLine===false?"Jsi bez internetu.":/429/.test(e.message)?"Zdroj dat si dává pauzu, zkus to za hodinu.":"Přesnost se nepovedlo spočítat."}
+  CM.busy="";cmpDraw();/* mezitím se mohla změnit volba */if(!CM.err&&scr==="cmp")cmpGo()}
+/* [trefené dny, dní, průměrná chyba teploty] */
+function score(F,O){let h=0,n=0,e=0,m=0;F.forEach((f,i)=>{const o=O[i];if(f[2]!=null){n++;if(f[2]>=WET===o[2]>=WET)h++}if(f[0]!=null){m+=2;e+=Math.abs(f[0]-o[0])+Math.abs(f[1]-o[1])}});return{h,n,e:m?e/m:null}}
+const avg=L_=>L_[0].map((_,i)=>[0,1,2].map(q=>{const v=L_.map(f=>f[i][q]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null}));
+function accRows(a){const N=Math.min(CM.per,a.days.length),O=a.o.slice(-N),row=(name,F,me)=>{const s=score(F.slice(-N),O);return{name,me,...s,q:s.n?s.h/s.n:null}};
+  const rows=ALL.map(([m,n])=>row(n,a.f[CM.lead+m]));if(S.src.length>1)rows.push(row("Tvůj průměr",avg(S.src.map(m=>a.f[CM.lead+m])),1));
+  const ok=rows.filter(r=>r.q!=null&&r.e!=null);if(!ok.length)return null;const bq=Math.max(...ok.map(r=>r.q)),be=Math.min(...ok.map(r=>+r.e.toFixed(1)));
+  for(const r of rows){r.bq=r.q!=null&&r.q===bq;r.be=r.e!=null&&+r.e.toFixed(1)===be}rows.sort((x,y)=>(y.q??-1)-(x.q??-1)||(x.e??99)-(y.e??99));return{N,rows,wet:O.filter(o=>o[2]>=WET).length}}
+const cmpDraw=()=>{if(scr==="cmp")draw()};
+const cmpGo=()=>CM.tab==="f"?cmpLoad():accLoad();
 /* ---------- vývoj předpovědi ---------- */
 /* S.hist[místo][den předpovědi][den vzniku]=[max,min,srážky] */
 function remember(k,j,now){const v=view(j,now/1000);if(!v)return;const o=S.hist[k]=S.hist[k]||{};for(const d in o)if(d<v.today)delete o[d];for(const x of v.days)(o[x.d]=o[x.d]||{})[v.today]=x.v}
@@ -256,18 +306,33 @@ vyvoj(){const p=P(),v=p&&C(p).data&&view(C(p).data,Date.now()/1000);if(!v)return
   ${h.length<2?`<p style="font-size:20px;font-weight:600;padding:6px 0">Zatím mám jen dnešní předpověď.</p><p class="mu">Appka si ji od teď každý den zapamatuje. Zítra tu uvidíš první porovnání a za pár dní graf.</p>`
   :`<p style="font-size:22px;line-height:1.25;font-weight:600;padding:6px 0">${t.head}</p>${graph("Srážky",h,"p","var(--ac)")}${graph("Nejvyšší teplota",h,"x","var(--i-sun)")}
   <section class="card box" style="gap:4px"><b>Jak moc tomu věřit: ${t.trust}</b><p class="mu" style="font-size:15px">${t.why}</p></section><p class="s mu">Pod grafem je den, kdy předpověď vznikla. Důvěra je jen odhad podle toho, jak moc se předpověď měnila.</p>`}`},
+cmp(){const p=P(),h=head("Porovnání zdrojů","set")+`<div class="card" style="padding:8px">${seg("ctab",CM.tab,[["f","Předpověď"],["a","Přesnost"]])}</div>`;if(!p)return h+`<p>Nejdřív vyber místo.</p>`;
+  const wait=t=>`<p class="mu" role="status">${t}</p>`,fail=CM.err?`<div class="card box"><b>${CM.err}</b><button class="btn" data-a="cagain">Zkusit znovu</button></div>`:"";
+  if(CM.tab==="f"){const c=CM.f[key(p)];if(!c)return h+(fail||wait("Stahuji předpovědi…"));const t=ymdOf(),ds=c.d.filter(x=>x.d>=t),i=Math.max(0,ds.findIndex(x=>x.d===(dsel||t))),x=ds[i],dt=new Date(x.d+"T00:00Z"),nm=x.d===t?"Dnes":dt.toLocaleDateString("cs-CZ",{weekday:"long",timeZone:"UTC"}).replace(/^./,q=>q.toUpperCase());
+    const P_=x.v.map(v=>v[0]).filter(v=>v!=null),lo=Math.min(...P_),hi=Math.max(...P_),sum=P_.length<2?"Na tenhle den vidí jen málo zdrojů.":hi-lo<=20?`Zdroje se shodnou: srážky ${lo===hi?lo:lo+" až "+hi} %.`:hi-lo<=45?`Zdroje se trochu liší: srážky ${lo} až ${hi} %.`:`Zdroje se neshodnou: srážky od ${lo} do ${hi} %.`;
+    return h+`<div class="card dn"><button data-a="cday" data-v="${i?ds[i-1].d:""}" aria-label="Předchozí den" ${i?"":"disabled"}>${arrow("l")}</button><h2 aria-live="polite">${nm} <span class="mu">${dt.getUTCDate()}. ${dt.getUTCMonth()+1}.</span></h2><button data-a="cday" data-v="${i<ds.length-1?ds[i+1].d:""}" aria-label="Další den" ${i<ds.length-1?"":"disabled"}>${arrow("r")}</button></div>
+    <p style="font-size:20px;line-height:1.25;font-weight:600">${sum}</p><div class="card cmp">${ALL.map(([m,n],q)=>{const v=x.v[q];return`<div><b>${n}${S.src.includes(m)||(!q&&!S.src.length)?' <span class="use">používáš</span>':""}</b>${v[1]==null&&v[0]==null?`<span class="mu far2">tak daleko nevidí</span>`:`<span class="bw"><i style="width:${v[0]||0}%"></i></span><span class="pc">${pct(v[0])}</span><span>${deg(v[1])}</span><span class="mu">${deg(v[2])}</span>`}</div>`}).join("")}</div>
+    <p class="s mu">${esc(p.name)}. Pravděpodobnost srážek během celého dne, nejvyšší a nejnižší teplota.</p>`}
+  const pre=`<div class="card" style="padding:10px 8px 8px;display:grid;gap:6px"><span class="s mu" style="padding-left:10px">Za období</span>${seg("cper",CM.per,[[7,"Týden"],[30,"Měsíc"],[90,"3 měsíce"]])}<span class="s mu" style="padding-left:10px">Předpověď vydaná předem</span>${seg("clead",CM.lead,[[1,"Den"],[3,"3 dny"],[7,"Týden"]])}</div>`;
+  if(!APP)return h+wait("Přesnost jde spočítat jen v appce v telefonu.");const a=CM.a[key(p)+"|"+(CM.per>30?92:30)];if(!a)return h+pre+(fail||wait("Porovnávám předpovědi s měřením, chvilku to potrvá…"));
+  if(a.none)return h+`<div class="card box"><b>Pro ${esc(p.name)} přesnost spočítat nejde</b><p class="mu">Skutečné měření beru ze stanic ČHMÚ a do 40 km odsud žádná vhodná není.</p></div>`;
+  const r=accRows(a);if(!r)return h+pre+wait("Pro tuhle volbu nejsou data.");const f=e=>e.toFixed(1).replace(".",","),bn=q=>r.rows.filter(x=>x[q]).map(x=>x.name).join(", "),d=s=>+s.slice(8)+". "+ +s.slice(5,7)+".";
+  return h+pre+`<p style="font-size:20px;line-height:1.3;font-weight:600">Srážky nejlíp trefil: ${bn("bq")}.<br>Teplotu: ${bn("be")}.</p>
+  <div class="card acc"><div class="mu"><span>Zdroj</span><span>Srážky</span><span>Teplota</span></div>${r.rows.map(x=>`<div class="${x.me?"me":""}"><b>${x.name}</b>${x.q==null?`<span class="mu far2">tak daleko nevidí</span>`:`<span class="${x.bq?"win":""}">${x.h} z ${x.n} dní</span><span class="${x.be?"win":""}">${x.e==null?"–":"±"+f(x.e)+"°"}</span>`}</div>`).join("")}</div>
+  <p class="s mu">Srážky: v kolika dnech zdroj správně řekl, jestli spadne aspoň 0,5 mm. Pršelo ${r.wet} z ${r.N} dní. Teplota: o kolik se v průměru spletl v nejvyšší a nejnižší teplotě.</p>
+  <p class="s mu">Měření: stanice ČHMÚ ${esc(a.s.n)}, ${Math.round(a.s.km)} km od místa, ${d(a.days[a.days.length-r.N])} až ${d(a.days[a.days.length-1])} Měření chodí se zpožděním asi 2 dny.${CM.per<30?" Týden je málo na jistý závěr, líp vypovídá měsíc.":""}</p>`},
 src(){const c=(k,n,t,on)=>`<label class="chk row"><input type="checkbox" data-src="${k}" ${on?"checked":""}><span><b>${n}</b><span class="s mu">${t}</span></span></label>`;
   return head("Zdroj předpovědi","set")+`<div class="card list">${c("","Automaticky","Pro každé místo nejpřesnější model, doporučeno",!S.src.length)}</div>
   <h2>Nebo vlastní výběr</h2><div class="card list">${SRC.map(([k,n,t])=>c(k,n,t,S.src.includes(k))).join("")}</div>
   <p class="s mu">Když vybereš víc zdrojů, ukáže se jejich průměr. Kam některý nedohlédne, počítá se ze zbylých, případně automaticky. Teplota „teď“ je vždy z automatiky.</p>
   <p class="s mu">Platí pro appku, widget i ranní upozornění. Po změně se vývoj předpovědi začne počítat znovu.</p>`},
-set(){return head("Nastavení")+`<div class="card list"><button class="row" data-go="place"><span><b>Místa</b><span class="s mu">${esc(S.places.map(p=>p.name).join(", ")||"nevybráno")}</span></span>${chev}</button><button class="row" data-go="src"><span><b>Zdroj předpovědi</b><span class="s mu">${esc(srcName())}</span></span>${chev}</button><button class="row" data-go="wid"><span><b>Widget</b><span class="s mu">Přidat na plochu, barva a průhlednost</span></span>${chev}</button><button class="row" data-go="al"><span><b>Ranní upozornění</b><span class="s mu">${!S.nRain&&!S.nFrost&&!S.nWind?"Vypnuté":[S.nRain&&"srážky",S.nWind&&"vítr",S.nFrost&&"mráz"].filter(Boolean).join(", ")+" v "+hm(S.nAt)+(notifOk()?"":" · v telefonu zakázané")}</span></span>${chev}</button><button class="row" data-go="rep"><span><b>Nahlásit problém</b><span class="s mu">Text ke zkopírování</span></span>${chev}</button></div>
+set(){return head("Nastavení")+`<div class="card list"><button class="row" data-go="place"><span><b>Místa</b><span class="s mu">${esc(S.places.map(p=>p.name).join(", ")||"nevybráno")}</span></span>${chev}</button><button class="row" data-go="src"><span><b>Zdroj předpovědi</b><span class="s mu">${esc(srcName())}</span></span>${chev}</button><button class="row" data-go="cmp"><span><b>Porovnání zdrojů</b><span class="s mu">Co kdo předpovídá a kdo je přesnější</span></span>${chev}</button><button class="row" data-go="wid"><span><b>Widget</b><span class="s mu">Přidat na plochu, barva a průhlednost</span></span>${chev}</button><button class="row" data-go="al"><span><b>Ranní upozornění</b><span class="s mu">${!S.nRain&&!S.nFrost&&!S.nWind?"Vypnuté":[S.nRain&&"srážky",S.nWind&&"vítr",S.nFrost&&"mráz"].filter(Boolean).join(", ")+" v "+hm(S.nAt)+(notifOk()?"":" · v telefonu zakázané")}</span></span>${chev}</button><button class="row" data-go="rep"><span><b>Nahlásit problém</b><span class="s mu">Text ke zkopírování</span></span>${chev}</button></div>
   <h2>Vzhled</h2><div class="card" style="padding:8px">${seg("theme",S.theme,[["dark","Tmavý"],["light","Světlý"],["auto","Podle telefonu"]])}</div>
   <h2>Srážky ukazovat</h2><div class="card" style="padding:8px">${seg("ro",S.rOff,[[0,"Teď"],[1,"Za 1 h"],[2,"Za 2 h"],[3,"Za 3 h"],[6,"Za 6 h"]])}</div><p class="s mu">V appce i ve widgetu ukáže srážky ${soon(S.rOff)}.</p>
   <h2>Aktualizace</h2>${updNew()?updBox(0):""}<section class="card box">${updNew()?"":`<p id="updM" class="s" role="status">${esc(updM||(S.upd?"Naposledy zkontrolováno: "+new Date(S.upd.t).toLocaleString("cs-CZ"):"Nové verze se stahují z GitHubu, bez účtu."))}</p>`}
   <label class="chk"><input type="checkbox" id="ua" ${S.updAuto?"checked":""}>Kontrolovat automaticky (jednou denně, pár kB)</label><p class="s mu" id="ucd">${ucd()}</p></section>
   <div class="ver">Verze ${VER}${cur()?" ("+cur()+")":""}<button data-a="chk" aria-label="Zkontrolovat aktualizaci"><svg class="${updBusy?"spin":""}" aria-hidden="true" viewBox="0 0 100 100" width="30" height="30" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M78 42A29 29 0 0 0 26 33M24 18L25 35L41 32M22 58A29 29 0 0 0 74 67M76 82L75 65L59 68"/></svg></button><button data-go="log" aria-label="Co je nového"><span class="inf">i</span></button></div>
-  <p class="s mu" style="text-align:center">Data: <a href="https://open-meteo.com/" style="color:inherit">Open-Meteo.com</a></p>`},
+  <p class="s mu" style="text-align:center">Data: <a href="https://open-meteo.com/" style="color:inherit">Open-Meteo.com</a>, <a href="https://opendata.chmi.cz/" style="color:inherit">ČHMÚ</a></p>`},
 wid(){return head("Widget","set")+`<h2>Přidat na plochu</h2><div class="card list">${[["big","Velký 4×2","Teplota, srážky a 5 dní"],["small","Malý 2×2","Teplota a srážky"],["strip","Proužek 4×1","Teplota a srážky"]].map(([k,n,s])=>`<button class="row" data-a="addw" data-v="${k}"><span><b>${n}</b><span class="s mu">${s}</span></span>${chev}</button>`).join("")}</div>
   <h2>Barva</h2><div class="card" style="padding:8px">${seg("wl",S.wLight?1:0,[[0,"Tmavý"],[1,"Světlý"]])}</div><h2>Pozadí</h2><div class="card" style="padding:8px">${seg("wa",S.wAlpha,[[100,"Plné"],[75,"Lehce průhledné"],[40,"Průhledné"]])}</div><p class="s mu">Platí pro všechny widgety Počasáře.</p>`},
 al(){return head("Ranní upozornění","set")+`${notifOk()?"":`<section class="card box"><p>Upozornění má Počasář v telefonu zakázaná, takže nic nepřijde.</p><button class="btn" data-a="nset">Povolit v nastavení telefonu</button></section>`}
@@ -359,12 +424,13 @@ function draw(){const q=$("#q");if(q)fq=q.value;const x=$(".hrs"),sx=x?x.scrollL
 /* nový zdroj platí až po odchodu z obrazovky, ať se při zaškrtávání nestahuje po každém klepnutí */
 let srcWas=null;
 function srcApply(){if(srcWas===null)return;const was=srcWas;srcWas=null;if(was===S.src.join())return;for(const k in S.cache)S.cache[k].at=0;S.hist={};for(const k in tries)delete tries[k];for(const k in errs)delete errs[k];save();if(APP)APP.sources(S.src.join());load(P());const m=S.places[S.main];if(m&&m!==P())load(m)}
-function go(s){if(scr==="src"&&s!=="src")srcApply();if(s==="src"&&srcWas===null)srcWas=S.src.join();if(scr==="radar")rstop();scr=s;if(s==="place"){found=null;fq="";fm="";locMsg=""}const q=$("#q");if(q)q.value="";draw();scrollTo(0,0);if(s==="radar"){R.z=0;R.touched=false;R.i=rlast();rgest();radUi();radLoad()}}
-window.pocBack=()=>{if(scr==="home"){const w=view(C(P()).data||{hourly:{time:[1e12]}},Date.now()/1000);if(!dsel||!w)return false;pick(w.today);return true}go(["wid","log","rep","al","src"].includes(scr)?"set":"home");return true};
+function go(s){if(scr==="src"&&s!=="src")srcApply();if(s==="src"&&srcWas===null)srcWas=S.src.join();if(scr==="radar")rstop();scr=s;if(s==="place"){found=null;fq="";fm="";locMsg=""}const q=$("#q");if(q)q.value="";draw();scrollTo(0,0);if(s==="cmp"){CM.err="";cmpGo()}if(s==="radar"){R.z=0;R.touched=false;R.i=rlast();rgest();radUi();radLoad()}}
+window.pocBack=()=>{if(scr==="home"){const w=view(C(P()).data||{hourly:{time:[1e12]}},Date.now()/1000);if(!dsel||!w)return false;pick(w.today);return true}go(["wid","log","rep","al","src","cmp"].includes(scr)?"set":"home");return true};
 /* odezva na přepnutí: šipka blikne, obsah přijede ze strany, telefon ťukne */
 function moved(dir,day){const c=dir>0?"inR":"inL",q=day?".dn h2,.chg,.gr":".nn,#app>*:not(:first-child)";document.querySelectorAll(q).forEach(e=>e.classList.add(c));
   const b=$(`[data-a=${day?"dstep":"step"}][data-v="${dir>0?1:-1}"]`);if(b){b.classList.add("hit");setTimeout(()=>b.classList.remove("hit"),160)}if(APP)APP.tap()}
 const step=d=>{const n=S.places.length;if(n<2)return;select((S.sel+d+n)%n);moved(d)};
+const ymdOf=()=>{const c=C(P()).data;return new Date().toLocaleDateString("sv-SE",c?{timeZone:c.timezone}:{})};
 /* dnešek se neukládá, ať po půlnoci zůstane dneškem */
 const pick=d=>{const w=view(C(P()).data,Date.now()/1000);dsel=w&&d===w.today?"":d;const y=$(".hrs");if(scr!=="home"||!y)return draw();snapT=Date.now()+1000;daySync();snapX=Math.min(dayX(d),y.scrollWidth-y.clientWidth);y.scrollTo({left:snapX,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"})};
 const A={load:()=>{const p=P(),n=left(p);if(n&&!loading.has(key(p)))toast(errs[key(p)]?"Zkus to znovu za "+n+" s.":"Data jsou čerstvá. Obnovit půjde za "+n+" s.");else load(p)},
@@ -375,7 +441,8 @@ const A={load:()=>{const p=P(),n=left(p);if(n&&!loading.has(key(p)))toast(errs[k
   copy:()=>{const t=$("#rt").value;if(APP)APP.copy(t);else if(navigator.clipboard)navigator.clipboard.writeText(t);toast("Zkopírováno")}};
 A.rz=v=>{rzoom(+v);rdraw()};A.rme=()=>{rme(Math.max(R.z,rsize()[0]/220));rdraw()};A.rplay=()=>{if(R.play){rstop();radUi()}else{R.touched=true;if(R.i===R.fr.length-1)R.i=-1;R.play=setTimeout(rtick,0)}};A.rload=()=>radLoad(1);
 document.addEventListener("input",e=>{if(e.target.id==="rr"){rstop();R.touched=true;R.i=+e.target.value;radUi()}});window.addEventListener("resize",()=>rdraw());
-A.ro=v=>{S.rOff=+v;save();if(APP)APP.rainAt(S.rOff);draw()};A.np=v=>{S.nPct=+v;alerts();draw()};A.ng=v=>{S.nGust=+v;alerts();draw()};A.nset=()=>{if(APP)APP.openNotif()};A.ntest=()=>{if(!APP)return toast("Upozornění fungují jen v appce v telefonu.");if(!C(S.places[S.main]).data)return toast("Nejdřív vyber místo.");APP.testAlert();toast("Posláno, koukni do lišty.")};
+A.ro=v=>{S.rOff=+v;save();if(APP)APP.rainAt(S.rOff);draw()};A.ctab=v=>{CM.tab=v;CM.err="";draw();cmpGo()};A.cper=v=>{CM.per=+v;CM.err="";draw();accLoad()};A.clead=v=>{CM.lead=+v;draw()};A.cday=v=>{dsel=v===ymdOf()?"":v;draw()};A.cagain=()=>{CM.err="";draw();cmpGo()};
+A.np=v=>{S.nPct=+v;alerts();draw()};A.ng=v=>{S.nGust=+v;alerts();draw()};A.nset=()=>{if(APP)APP.openNotif()};A.ntest=()=>{if(!APP)return toast("Upozornění fungují jen v appce v telefonu.");if(!C(S.places[S.main]).data)return toast("Nejdřív vyber místo.");APP.testAlert();toast("Posláno, koukni do lišty.")};
 const look=()=>{save();if(APP)APP.widgetLook(S.wLight,S.wAlpha);draw()};
 document.addEventListener("click",e=>{const b=e.target.closest("[data-go],[data-a]");if(!b||b.disabled)return;if(b.dataset.go)go(b.dataset.go);else A[b.dataset.a](b.dataset.v)});
 document.addEventListener("change",e=>{const t=e.target,on=t.checked?1:0;if(t.dataset.src!==undefined){const k=t.dataset.src;S.src=k?SRC.map(x=>x[0]).filter(x=>x===k?on:S.src.includes(x)):[];save();draw();return}if(t.id==="ua"){S.updAuto=on;save()}

@@ -151,6 +151,15 @@ class MainActivity : Activity() {
             p.edit().putString("src", list).remove("hist").putLong("at", 0L).putLong("try", 0L).commit()
         }
 
+        /* stažení pro porovnání přesnosti; odpověď přijde do pocGet(id, stav, text) */
+        @JavascriptInterface
+        fun fetch(id: Int, url: String) {
+            Thread {
+                val (code, text) = Net.get(applicationContext, url)
+                js("window.pocGet&&pocGet($id,$code," + JSONObject.quote(text) + ")")
+            }.start()
+        }
+
         /* jemné ťuknutí při přepnutí místa nebo dne (řídí se nastavením telefonu, bez oprávnění) */
         @JavascriptInterface
         fun tap() { runOnUiThread { web.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) } }
