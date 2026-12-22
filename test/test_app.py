@@ -42,16 +42,25 @@ with sync_playwright() as p:
     assert T(".t") == "0°", T(".t"); assert "Pocitově −5°" in T(); assert "Polojasno" in T() and "Nárazy 23 km/h" in T()
     # 22:30 -> za hodinu 23:30 -> hodina 23–24 -> hodnota s časem 24:00 = index 24
     assert T(".rain b").replace("\u00a0", " ") == "24 %", T(".rain b")
-    assert T(".hrs div >> nth=0").split()[0] == "Teď" and T(".hrs div >> nth=1").split()[0] == "23:00" and T(".hrs div >> nth=1").split()[-2:] == ["24", "%"] and g.locator(".hrs div").count() == 2
+    assert T(".hrs div >> nth=0").split()[0] == "Teď" and T(".hrs div >> nth=1").split()[0] == "23:00" and T(".hrs div >> nth=1").split()[-2:] == ["24", "%"] and T(".hrs div >> nth=2").split()[0] == "Úterý" and g.locator(".hrs div").count() == 2 + 6 * 24
     d = T(".days"); assert d.startswith("Dnes") and "Úterý" in d and "Pondělí" not in d and "Neděle" in d and "–" in d, d
-    # den po hodinách: 24 hodin, začíná od rána, zpátky na dnešek tlačítkem zpět
-    g.click(".days >> text=Středa"); assert "Středa 23. 12." in T(".dn") and g.locator(".hrs div").count() == 24 and T(".hrs div >> nth=0").split()[0] == "00:00" and T(".hrs div >> nth=23").split()[0] == "23:00"
-    assert g.evaluate("document.querySelector('.hrs').scrollLeft") > 200 and T(".days [aria-pressed=true]").startswith("Středa")
-    assert T(".hrs div >> nth=5").split()[-2:] == ["54", "%"]
+    # "Teď" ukazuje totéž co velká teplota nahoře
+    assert T(".hrs div >> nth=0 >> b") == T(".t") and g.get_attribute(".hrs div >> nth=0 >> use", "href") == "#i-partn"
+    # hodiny jedou přes půlnoc a den se mění podle posunu
+    ROW = lambda: T(".days [aria-pressed=true]").split()[0]
+    settle = lambda: g.wait_for_timeout(1900)  # posun k vzdálenému dni chvíli trvá
+    settle(); scroll = lambda n: (g.evaluate("n=>{const y=document.querySelector('.hrs'),h=y.firstElementChild,q=new Touch({identifier:1,target:h,clientX:9,clientY:9});h.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,touches:[q]}));y.scrollLeft=n*y.firstElementChild.offsetWidth}", n), g.wait_for_timeout(80))
+    for n, day in ((0, "Dnes"), (1, "Dnes"), (2, "Úterý"), (25, "Úterý"), (26, "Středa"), (100, "Sobota"), (1, "Dnes")):
+        scroll(n); assert ROW() == day and T(".dayc h2").startswith(day), (n, day, ROW(), T(".dayc h2"))
+    g.click(".days >> text=Středa"); assert ROW() == "Středa" and "Středa 23. 12." in T(".dn"); settle()
+    assert ROW() == "Středa" and g.evaluate("(()=>{const y=document.querySelector('.hrs');return Math.round(y.scrollLeft/y.firstElementChild.offsetWidth)})()") == 26
+    g.evaluate("draw()"); g.wait_for_timeout(50); assert ROW() == "Středa" and g.evaluate("document.querySelector('.hrs').scrollLeft") > 500
+    g.click(".days >> text=Pátek"); scroll(24); g.wait_for_timeout(300); assert ROW() == "Úterý" and T(".dayc h2").startswith("Úterý"), ROW(); shot("50-midnight"); scroll(26); settle()
     g.click("[aria-label='Další den']"); assert "Čtvrtek 24. 12." in T(".dn")
     for _ in range(3): g.click("[aria-label='Další den']")
     assert "Neděle" in T(".dn") and g.is_disabled("[aria-label='Další den']")
-    assert g.evaluate("pocBack()") is True and "Dnes" in T(".dn") and g.is_disabled("[aria-label='Předchozí den']")
+    settle(); assert ROW() == "Neděle", (ROW(), g.evaluate("(()=>{const y=document.querySelector('.hrs');return[y.scrollLeft,y.scrollWidth,y.clientWidth,dayX('2026-12-27'),dsel,y.children.length]})()"))
+    assert g.evaluate("pocBack()") is True and "Dnes" in T(".dn") and g.is_disabled("[aria-label='Předchozí den']"); settle(); assert ROW() == "Dnes" and g.evaluate("document.querySelector('.hrs').scrollLeft") == 0
     assert "začnu ukazovat zítra" in T(".chg"); g.click(".chg"); assert "jen dnešní předpověď" in T(); g.evaluate("pocBack()")
     # vývoj: dřívější předpovědi z appky i z widgetu
     g.evaluate("""(()=>{const h=S.hist['49.22,17.66'];h['2026-12-23']['2026-12-20']=[2,-4,60];h['2026-12-23']['2026-12-19']=[6,0,70];h['2026-12-24']['2026-12-20']=[1,-5,0];h['2026-12-25']['2026-12-18']=[7,0,95];

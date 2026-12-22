@@ -105,6 +105,12 @@ object Weather {
         else -> "cloud"
     }
 
+    /* celodenní kód bere nejhorší hodinu; pod 10 % by déšť v ikonce jen mátl */
+    fun dayKind(code: Int, prob: Double): String {
+        val k = kind(code, true)
+        return if (prob < 10 && (k == "rain" || k == "snow" || k == "storm")) "cloud" else k
+    }
+
     /* na kdy se ukazují srážky; stejné popisky má index.html */
     fun soon(n: Int): String = when (n) { 0 -> "teď"; 1 -> "za hodinu"; in 2..4 -> "za $n hodiny"; else -> "za $n hodin" }
 
@@ -143,7 +149,7 @@ object Weather {
             for (k in 0 until dt.length()) {
                 val date: LocalDate = Instant.ofEpochSecond(dt.getLong(k) + off).atZone(ZoneOffset.UTC).toLocalDate()
                 if (!date.isAfter(today) || days.size == 5) continue
-                days.add(DayRow(names[date.dayOfWeek.value - 1], kind(d.getJSONArray("weather_code").optInt(k, 3), true),
+                days.add(DayRow(names[date.dayOfWeek.value - 1], dayKind(d.getJSONArray("weather_code").optInt(k, 3), num(d.getJSONArray("precipitation_probability_max"), k)),
                     deg(num(d.getJSONArray("temperature_2m_max"), k)), deg(num(d.getJSONArray("temperature_2m_min"), k))))
             }
             Now(deg(temp), kind(code, day), if (r.isNaN()) "– %" else String.format(Locale.ROOT, "%d %%", r.roundToInt()), note, days)
