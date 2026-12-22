@@ -179,8 +179,7 @@ with sync_playwright() as p:
     y = x.new_page(); y.on("pageerror", lambda e: errs.append(str(e))); y.clock.install(time=NOW)
     y.add_init_script("localStorage.setItem('pocasar',JSON.stringify(%s))" % json.dumps({"place": {"lat": 49.22, "lon": 17.66, "name": "Zlín"}, "gps": False, "data": fc(), "at": NOW * 1000 - 60000, "theme": "light", "nAsk": 1, "updAuto": 0}))
     n = st["n"]; y.goto("http://app/index.html"); y.wait_for_selector(".t"); assert "Zlín" in y.inner_text(".place") and st["n"] == n
-    assert "Nové ve verzi" in y.inner_text("#app") and y.evaluate("document.documentElement.dataset.t") == "light"
+    assert "Nové ve verzi" not in y.inner_text("#app") and y.evaluate("document.documentElement.dataset.t") == "light"
     if OUT: y.screenshot(path=OUT / "12-news.png")
-    y.click("text=Rozumím"); assert "Nové ve verzi" not in y.inner_text("#app")
     assert not errs, errs
     print("OK")

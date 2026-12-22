@@ -75,7 +75,8 @@ textarea{width:100%;height:46vh;border-radius:16px;border:1.5px solid var(--ln);
 <script>
 "use strict";
 const APP=window.PocasarApp||null,GH="Darkwest21/pocasar";
-const CHLOG=[["1.5","22. 12. 2026",["Větší šipky u míst","Přepnutí místa i dne je vidět a jemně ťukne"]],
+const CHLOG=[["1.6","",["Po aktualizaci už nevyskakují novinky, najdeš je jen tady"]],
+["1.5","22. 12. 2026",["Větší šipky u míst","Přepnutí místa i dne je vidět a jemně ťukne"]],
 ["1.4","22. 12. 2026",["Klepni na den a uvidíš ho po hodinách, dnešek do půlnoci","Šipky pro přepínání míst","Vývoj předpovědi: značka u dnů, porovnání se včerejškem a graf po klepnutí","U ikonky už nesvítí červené číslo"]],
 ["1.3","22. 12. 2026",["Srážky: v Nastavení si zvolíš teď, za hodinu, za 2, 3 nebo 6 hodin, platí i pro widget","Text v appce už nejde omylem označit","Aktualizace: v telefonu je vždy jen jeden soubor, nová verze ho nahradí a po instalaci se hned smaže"]],
 ["1.2","22. 12. 2026",["Srážkový radar ČHMÚ: hodina zpět a předpověď na hodinu dopředu, otevřeš ho klepnutím na srážky","Radar napíše, za jak dlouho srážky dorazí k tobě","Ranní upozornění na silný vítr","Nárazy větru u aktuálního počasí"]],
@@ -83,12 +84,12 @@ const CHLOG=[["1.5","22. 12. 2026",["Větší šipky u míst","Přepnutí místa
 ["1.0","21. 12. 2026",["První verze: počasí teď, srážky za hodinu, 48 hodin a 6 dní dopředu","Tři widgety na plochu: 4×2, 2×2 a 4×1","Ranní upozornění na srážky, mráz a náledí","Místo podle polohy nebo ručně","Aktualizace přímo v appce"]]];
 const VER=CHLOG[0][0];
 /* ---------- uložená nastavení ---------- */
-const def={hist:{},places:[],sel:0,main:0,cache:{},rl:0,seen:"",updRL:0,updDl:0,theme:"dark",wLight:false,wAlpha:100,nRain:1,nFrost:1,rOff:1,nWind:1,nGust:50,nAt:390,nPct:50,nAsk:0,updAuto:1,upd:null,updSkip:0};
+const def={hist:{},places:[],sel:0,main:0,cache:{},rl:0,updRL:0,updDl:0,theme:"dark",wLight:false,wAlpha:100,nRain:1,nFrost:1,rOff:1,nWind:1,nGust:50,nAt:390,nPct:50,nAsk:0,updAuto:1,upd:null,updSkip:0};
 let S={...def};try{S={...def,...JSON.parse(localStorage.getItem("pocasar")||"{}")}}catch(e){}
 const key=p=>p.lat+","+p.lon,none={data:null,at:0};
 /* převod z verze 1.0, kde bylo jen jedno místo */
 if(S.place){S.places=[{...S.place,gps:!!S.gps}];if(S.data)S.cache={[key(S.place)]:{data:S.data,at:S.at}}}
-for(const k of["place","gps","data","at"])delete S[k];
+for(const k of["place","gps","data","at","seen"])delete S[k];
 const clamp=()=>{const m=Math.max(0,S.places.length-1);S.sel=Math.min(Math.max(0,S.sel),m);S.main=Math.min(Math.max(0,S.main),m)};clamp();
 const P=()=>S.places[S.sel]||null,C=p=>p&&S.cache[key(p)]||none;
 const save=()=>{try{localStorage.setItem("pocasar",JSON.stringify(S))}catch(e){}};
@@ -214,7 +215,7 @@ home(){const p=P();if(!p)return V.place();const c=C(p),k=key(p),v=c.data&&view(c
   const day=v&&dayOf(v),ch=v?v.days.map(d=>change(p,d,v.today)):[],di=v?v.days.indexOf(day):0,cc=ch[di];
   return`<div class="bar">${many?`<div class="pl"><button data-a="step" data-v="-1" aria-label="Předchozí místo">${arrow("l",28)}</button><button class="pn" data-go="place" aria-label="${esc(p.name)}, místo ${S.sel+1} z ${S.places.length}, upravit místa"><span class="nn">${p.gps?pin:""}<span>${esc(p.name)}</span></span><span class="dots">${S.places.map((x,i)=>`<i class="${i===S.sel?"on":""}"></i>`).join("")}</span></button><button data-a="step" data-v="1" aria-label="Další místo">${arrow("r",28)}</button></div>`
   :`<button class="place" data-go="place">${p.gps?pin:""}<span>${esc(p.name)}</span>${plus}</button>`}<button class="sq" data-go="set" aria-label="Nastavení${updNew()?", je nová verze":""}" style="position:relative"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 6h9M16 6h2M2 14h2M9 14h9"/><circle cx="13.5" cy="6" r="2.4"/><circle cx="6.5" cy="14" r="2.4"/></svg>${updNew()?`<i class="dot"></i>`:""}</button></div>
-  ${updNew()&&S.updSkip!==S.upd.n?updBox(1):S.seen!==VER?`<section class="card box"><b>Nové ve verzi ${VER}</b>${CHLOG[0][2].map(x=>`<p class="s">${esc(x)}</p>`).join("")}<button class="btn gh" data-a="seen">Rozumím</button></section>`:""}
+  ${updNew()&&S.updSkip!==S.upd.n?updBox(1):""}
   ${v?`<div class="hero"><div><div class="t">${v.temp}</div><div class="cd">${v.desc}</div>${v.feel?`<div class="mu" style="font-size:15px;margin-top:2px">Pocitově ${v.feel}</div>`:""}${v.gust==null?"":`<div class="mu" style="font-size:15px;margin-top:2px">Nárazy ${v.gust} km/h</div>`}</div>${ic(v.kind,v.desc)}</div>
   <button class="rain" data-go="radar"><span>Srážky ${soon(S.rOff)}<small>Radar ${chv2}</small></span><b>${v.rain}</b></button>
   <div class="card dayc"><div class="dn"><button data-a="dstep" data-v="-1" aria-label="Předchozí den" ${di<1?"disabled":""}>${arrow("l")}</button><h2 aria-live="polite">${day.n} <span class="mu">${day.dm}</span></h2><button data-a="dstep" data-v="1" aria-label="Další den" ${di>=v.days.length-1?"disabled":""}>${arrow("r")}</button></div>
@@ -331,8 +332,7 @@ const step=d=>{const n=S.places.length;if(n<2)return;select((S.sel+d+n)%n);moved
 /* dnešek se neukládá, ať po půlnoci zůstane dneškem */
 const pick=d=>{const w=view(C(P()).data,Date.now()/1000);dsel=w&&d===w.today?"":d;draw()};
 const A={load:()=>{const p=P(),n=left(p);if(n&&!loading.has(key(p)))toast(errs[key(p)]?"Zkus to znovu za "+n+" s.":"Data jsou čerstvá. Obnovit půjde za "+n+" s.");else load(p)},
-  step:v=>step(+v),day:v=>{const a=dsel;pick(v);if(a!==dsel)moved(!a||dsel>a&&dsel?1:-1,1)},dstep:v=>{const w=view(C(P()).data,Date.now()/1000),d=w&&w.days[w.days.indexOf(dayOf(w))+ +v];if(d){pick(d.d);moved(+v,1)}},open:v=>{S.sel=+v;save();go("home");auto(P())},del:v=>delPlace(+v),star:v=>{S.main=+v;save();push();auto(S.places[S.main]);draw();toast("Widget a ráno: "+S.places[S.main].name)},
-  seen:()=>{S.seen=VER;save();draw()},gps:()=>locate(),later:()=>{S.updSkip=S.upd.n;save();draw()},upd:doUpdate,chk,
+  step:v=>step(+v),day:v=>{const a=dsel;pick(v);if(a!==dsel)moved(!a||dsel>a&&dsel?1:-1,1)},dstep:v=>{const w=view(C(P()).data,Date.now()/1000),d=w&&w.days[w.days.indexOf(dayOf(w))+ +v];if(d){pick(d.d);moved(+v,1)}},open:v=>{S.sel=+v;save();go("home");auto(P())},del:v=>delPlace(+v),star:v=>{S.main=+v;save();push();auto(S.places[S.main]);draw();toast("Widget a ráno: "+S.places[S.main].name)},gps:()=>locate(),later:()=>{S.updSkip=S.upd.n;save();draw()},upd:doUpdate,chk,
   pick:v=>{const r=found[+v];const i=addPlace(r.latitude,r.longitude,r.name,false);if(i<0)return;S.sel=i;save();go("home");auto(P())},
   theme:v=>{S.theme=v;save();paint();draw()},wl:v=>{S.wLight=v==="1";look()},wa:v=>{S.wAlpha=+v;look()},
   addw:v=>{if(APP)APP.addWidget(v);else toast("Widget jde přidat jen v appce v telefonu.")},
@@ -354,7 +354,6 @@ let tk=0;setInterval(()=>{if(document.hidden)return;const e=$("#cd"),u=$("#ucd")
 let tx=null;document.addEventListener("touchstart",e=>{const t=e.touches[0];tx=e.touches.length===1&&scr==="home"&&S.places.length>1&&!e.target.closest(".hrs")?[t.clientX,t.clientY]:null},{passive:true});
 document.addEventListener("touchend",e=>{if(!tx)return;const t=e.changedTouches[0],x=t.clientX-tx[0],y=t.clientY-tx[1];tx=null;if(Math.abs(x)>60&&Math.abs(x)>2*Math.abs(y)){const d=x<0?1:-1;if(S.places[S.sel+d])step(d)}},{passive:true});
 window.addEventListener("online",()=>auto(P()));
-if(!S.seen&&!S.places.length){S.seen=VER;save()}
 if(APP)APP.rainAt(S.rOff);
 paint();draw();wake();
 </script>
