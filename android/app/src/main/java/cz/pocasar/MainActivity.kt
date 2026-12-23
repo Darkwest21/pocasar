@@ -46,8 +46,19 @@ class MainActivity : Activity() {
     private val radarRun = AtomicBoolean(false)
 
     inner class Bridge {
+        /* aktualizace uvnitř appky (viz WebUpdate.kt) */
         @JavascriptInterface
-        fun version(): Int = myVersion().toInt()
+        fun webUpdate(n: Int) {
+            WebUpdate.update(this@MainActivity, n, { t -> jsMsg(t) },
+                { runOnUiThread { web.evaluateJavascript("window.pocApk&&pocApk()", null) } },
+                { runOnUiThread { web.clearCache(true); loadWeb() } })
+        }
+
+        @JavascriptInterface
+        fun webOk() = WebUpdate.ok(this@MainActivity)
+
+        @JavascriptInterface
+        fun version(): Int = WebUpdate.version(this@MainActivity)
 
         /* hlavní místo a jeho poslední předpověď pro widget a ranní upozornění (prázdný text = zatím nejsou data) */
         @JavascriptInterface
@@ -412,16 +423,27 @@ class MainActivity : Activity() {
         } catch (e: Exception) { Log.add(this, "aktualizace: nelze otevřít Stažené: " + e.message) }
     }
 
+    /* stažený obsah, který do 20 s neohlásí, že běží, se zahodí a načte se ten z APK */
+    private fun loadWeb() {
+        WebUpdate.loading()
+        web.loadUrl(START_URL)
+        web.removeCallbacks(watchdog)
+        web.postDelayed(watchdog, 20_000)
+    }
+
+    private val watchdog = Runnable { if (WebUpdate.broken(this)) { web.clearCache(true); web.loadUrl(START_URL) } }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         UpdateFile.cleanup(this)
+        WebUpdate.start(this)
         web = WebView(this)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.settings.textZoom = 100
         web.addJavascriptInterface(Bridge(), "PocasarApp")
         val loader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/assets/", WebUpdate.handler(applicationContext))
             .build()
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? =
@@ -450,7 +472,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { doBack() }
         }
-        web.loadUrl(START_URL)
+        loadWeb()
     }
 
     override fun onResume() {

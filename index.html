@@ -81,7 +81,8 @@ textarea{width:100%;height:46vh;border-radius:16px;border:1.5px solid var(--ln);
 <script>
 "use strict";
 const APP=window.PocasarApp||null,GH="Darkwest21/pocasar";
-const CHLOG=[["1.11","23. 12. 2026",["Přepínání míst a dnů reaguje mnohem rychleji","Klepnutí se už neztratí, když se zrovna načítá počasí"]],
+const CHLOG=[["1.12","23. 12. 2026",["Aktualizace probíhá celá v appce: nic se nestahuje do telefonu a není potřeba otevírat soubory"]],
+["1.11","23. 12. 2026",["Přepínání míst a dnů reaguje mnohem rychleji","Klepnutí se už neztratí, když se zrovna načítá počasí"]],
 ["1.10","23. 12. 2026",["U tvojí polohy je vždy vidět název obce a čas, kdy byla zjištěná","Poloha se hledá čerstvá při každém otevření a pak každých 5 minut","Widget ukazuje i místo","Nová verze se na úvodu nabízí až dole"]],
 ["1.9","23. 12. 2026",["Srážky teď hlídá radar: když u tebe něco padá, appka i widget napíšou Ano nebo Možná, i když model tvrdí 0 %","Porovnání zdrojů i po hodinách","Tlačítko Porovnat přesnost přímo u výběru zdrojů","100 % se v porovnání už neláme na dva řádky"]],
 ["1.8","23. 12. 2026",["Porovnání zdrojů: co který předpovídá na zvolený den","Přesnost zdrojů za týden, měsíc a 3 měsíce proti skutečnému měření ČHMÚ"]],
@@ -278,12 +279,13 @@ async function checkUpdate(){
 const chkLeft=()=>Math.max(0,Math.ceil((chkT+60000-Date.now())/1000));
 async function chk(){if(updBusy)return;if(chkLeft()>0){updM="Právě zkontrolováno.";draw();return}
   chkT=Date.now();updBusy=true;updM="Hledám…";draw();try{await checkUpdate();updM=updNew()?"":"✓ Máš nejnovější verzi."}catch(e){L("aktualizace: "+e.message);updM="Nepodařilo se spojit s GitHubem. Zkus to později."}updBusy=false;if(scr==="set"||scr==="home")draw()}
-const updLbl=()=>updRun?"Stahuji… "+(updM.match(/\d+ %/)||[""])[0]:S.upd&&S.updDl===S.upd.n?"Nainstalovat":"Stáhnout a aktualizovat";
-function doUpdate(){if(!S.upd||updRun)return;L("aktualizace na "+S.upd.n);if(!APP){location.href=S.upd.url;return}updRun=1;updM="Stahuji novou verzi…";draw();APP.installUpdate(S.upd.url);clearTimeout(doUpdate.t);doUpdate.t=setTimeout(()=>{updRun=0;updUi()},S.updDl===S.upd.n?3000:300000)}
+const updLbl=()=>updRun?"Stahuji… "+(updM.match(/\d+ %/)||[""])[0]:S.upd&&S.updDl===S.upd.n?"Nainstalovat":"Aktualizovat";
+function doUpdate(){if(!S.upd||updRun)return;L("aktualizace na "+S.upd.n);if(!APP){location.href=S.upd.url;return}updRun=1;updM="Stahuji novou verzi…";draw();if(APP.webUpdate){APP.webUpdate(S.upd.n)}else APP.installUpdate(S.upd.url);clearTimeout(doUpdate.t);doUpdate.t=setTimeout(()=>{updRun=0;updUi()},S.updDl===S.upd.n?3000:300000)}
 const updUi=()=>{const e=$("#updM"),b=$("#updB");if(e){e.textContent=updM;e.hidden=!updM}if(b){b.textContent=updLbl();b.disabled=!!updRun}};
+window.pocApk=()=>{updM="Tahle verze mění i appku samotnou, proto se musí jednou nainstalovat.";updUi();APP.installUpdate(S.upd.url)};
 window.pocUpd=t=>{updM=t;if(/^Staženo/.test(t)&&S.upd){S.updDl=S.upd.n;save();updRun=0}else if(/nepovedl|zrušeno|prohlížeč/i.test(t)){S.updDl=0;save();updRun=0}updUi()};
 const autoUpd=()=>{if(!APP||!S.updAuto||(S.upd&&Date.now()-S.upd.t<20*3600000))return;checkUpdate().then(()=>{if(updNew()&&(scr==="home"||scr==="set"))draw()}).catch(e=>L("aktualizace: "+e.message))};
-const updBox=home=>`<section class="card box"><b>Je k dispozici nová verze ${S.upd.n}</b><p class="s mu">Stáhne se z GitHubu${updMB()?" ("+updMB()+")":""}. Pak soubor otevři a dej Aktualizovat, místo a nastavení zůstanou.</p><button class="btn" id="updB" data-a="upd" ${updRun?"disabled":""}>${updLbl()}</button>${home&&!updRun?`<button class="btn gh" data-a="later">Později</button>`:""}<p class="s" id="updM" role="status" ${updM?"":"hidden"}>${esc(updM)}</p></section>`;
+const updBox=home=>`<section class="card box"><b>Je k dispozici nová verze ${S.upd.n}</b><p class="s mu">Aktualizuje se přímo v appce, místo a nastavení zůstanou.</p><button class="btn" id="updB" data-a="upd" ${updRun?"disabled":""}>${updLbl()}</button>${home&&!updRun?`<button class="btn gh" data-a="later">Později</button>`:""}<p class="s" id="updM" role="status" ${updM?"":"hidden"}>${esc(updM)}</p></section>`;
 /* ---------- obrazovky ---------- */
 const ic=(k,l)=>`<svg ${l?`role="img" aria-label="${l}"`:'aria-hidden="true"'}><use href="#i-${k}"/></svg>`;
 const chev=`<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--mu)" stroke-width="2" stroke-linecap="round"><path d="M6 3l5 5-5 5"/></svg>`;
@@ -506,6 +508,7 @@ document.addEventListener("keydown",e=>{const g=e.target.closest&&e.target.close
 window.addEventListener("online",()=>auto(P()));
 if(APP){APP.sources(S.src.join());APP.rainAt(S.rOff)}
 paint();draw();wake();
+if(APP&&APP.webOk)APP.webOk();
 </script>
 </body>
 </html>
