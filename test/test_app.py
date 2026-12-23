@@ -156,6 +156,11 @@ with sync_playwright() as p:
     LOC({"lat": 50.2, "lon": 14.5, "name": ""}); g.wait_for_selector("text=Praha test"); assert "asi 11 km odsud z" in SUB(), SUB()
     LOC({"lat": 46.48, "lon": 30.73, "name": ""}); assert "Moje poloha" in T(".bar") and "46,48° s., 30,73° v. z" in SUB(), SUB(); assert g.evaluate("document.documentElement.scrollWidth<=innerWidth")
     LOC({"lat": 50.087, "lon": 14.42, "name": "Praha"}); assert "near" not in g.evaluate("JSON.stringify(P())")
+    # překreslení během držení prstu počká a klepnutí se neztratí; vykreslení znovu nepřevádí časy
+    g.evaluate("addPlace(41,10,'T',false);draw()"); q0 = SEL(); bb = g.locator("[aria-label='Další místo']").bounding_box(); g.mouse.move(bb["x"] + 20, bb["y"] + 20); g.mouse.down()
+    g.evaluate("window.OLD=document.querySelector('.pl');redraw()"); assert g.evaluate("OLD.isConnected"); g.mouse.up(); assert SEL() != q0 and g.evaluate("!held"); g.click("[aria-label='Předchozí místo']")
+    assert g.evaluate("(()=>{draw();let n=0;const o=Intl.DateTimeFormat;Intl.DateTimeFormat=function(...a){n++;return new o(...a)};draw();Intl.DateTimeFormat=o;return n})()") == 0
+    g.evaluate("delPlace(S.places.findIndex(p=>p.name==='T'))")
     # přetažení míst myší i klávesnicí; hvězdička a vybrané místo drží
     g.evaluate("(()=>{addPlace(41,10,'M1',false);addPlace(42,10,'M2',false);go('place')})()"); NM = lambda: g.locator(".nm b").all_inner_texts()
     assert NM() == ["Praha", "M1", "M2"]; star = g.evaluate("S.places[S.main].name"); cur0 = g.evaluate("P().name")
