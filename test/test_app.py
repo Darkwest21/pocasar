@@ -146,6 +146,16 @@ with sync_playwright() as p:
     n = st["n"]; g.evaluate("pocLoc({lat:50.095,lon:14.43,name:'Praha'})"); g.wait_for_timeout(80); assert st["n"] == n
     g.evaluate("pocLoc({lat:50.4,lon:14.42,name:'Kralupy'})"); g.wait_for_timeout(120); assert st["n"] == n + 1 and LAST() == "50.4,14.42"
     g.evaluate("pocLoc({lat:50.087,lon:14.42,name:'Praha'})"); g.wait_for_timeout(120)
+    # poloha: název a čas; jiná obec do 3 km změní název bez stahování; starší poloha novější nepřepíše
+    SUB = lambda: T(".lsub").replace("\u00a0", " "); LOC = lambda o: (g.evaluate("o=>pocLoc({...o,at:Date.now()-(o.age||0)*60000})", o), g.wait_for_timeout(100))
+    g.evaluate("go('home')"); n = st["n"]; LOC({"lat": 50.09, "lon": 14.43, "name": "Troja"}); assert "Troja" in T(".bar") and re.fullmatch(r"poloha z \d+:\d\d", SUB()) and st["n"] == n, SUB(); shot("90-poloha")
+    assert g.evaluate("CALLS.filter(c=>c[0]==='placeName').pop()[1]") == "Troja"
+    LOC({"lat": 49.0, "lon": 14.0, "name": "Staré", "age": 90}); assert "Troja" in T(".bar") and st["n"] == n
+    g.evaluate("locQ=Date.now();draw()"); assert SUB() == "hledám polohu…"; g.evaluate("pocLoc({err:'x'})"); assert "poloha z" in SUB()
+    # telefon název nezná: nejbližší stanice; mimo Česko aspoň souřadnice
+    LOC({"lat": 50.2, "lon": 14.5, "name": ""}); g.wait_for_selector("text=Praha test"); assert "asi 11 km odsud z" in SUB(), SUB()
+    LOC({"lat": 46.48, "lon": 30.73, "name": ""}); assert "Moje poloha" in T(".bar") and "46,48° s., 30,73° v. z" in SUB(), SUB(); assert g.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    LOC({"lat": 50.087, "lon": 14.42, "name": "Praha"}); assert "near" not in g.evaluate("JSON.stringify(P())")
     # přetažení míst myší i klávesnicí; hvězdička a vybrané místo drží
     g.evaluate("(()=>{addPlace(41,10,'M1',false);addPlace(42,10,'M2',false);go('place')})()"); NM = lambda: g.locator(".nm b").all_inner_texts()
     assert NM() == ["Praha", "M1", "M2"]; star = g.evaluate("S.places[S.main].name"); cur0 = g.evaluate("P().name")

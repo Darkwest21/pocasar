@@ -62,6 +62,15 @@ class MainActivity : Activity() {
             Widgets.draw(c)
         }
 
+        /* název hlavního místa pro widget */
+        @JavascriptInterface
+        fun placeName(name: String) {
+            val p = Weather.prefs(applicationContext)
+            if (p.getString("name", "") == name) return
+            p.edit().putString("name", name.take(60)).commit()
+            Widgets.draw(applicationContext)
+        }
+
         /* server odmítl další dotazy: pauza platí i pro widget */
         @JavascriptInterface
         fun pause(minutes: Int) {
@@ -251,7 +260,7 @@ class MainActivity : Activity() {
             val lm = getSystemService(LocationManager::class.java)
             val on = lm?.getProviders(true) ?: emptyList<String>()
             val last = on.mapNotNull { lm?.getLastKnownLocation(it) }.maxByOrNull { it.time }
-            if (last != null && System.currentTimeMillis() - last.time < 30 * 60_000L) { jsLoc(last, ""); return }
+            if (last != null && System.currentTimeMillis() - last.time < 2 * 60_000L) { jsLoc(last, ""); return }
             val prov = when {
                 LocationManager.NETWORK_PROVIDER in on -> LocationManager.NETWORK_PROVIDER
                 Build.VERSION.SDK_INT >= 31 && LocationManager.FUSED_PROVIDER in on -> LocationManager.FUSED_PROVIDER
@@ -289,13 +298,18 @@ class MainActivity : Activity() {
     private fun jsLoc(l: Location?, err: String) {
         Thread {
             var name = ""
-            if (l != null) try {
-                @Suppress("DEPRECATION")
-                val a = Geocoder(this, Locale("cs", "CZ")).getFromLocation(l.latitude, l.longitude, 1)?.firstOrNull()
-                name = a?.locality ?: a?.subAdminArea ?: a?.adminArea ?: ""
-            } catch (e: Exception) { }
+            // název obce umí telefon občas napoprvé nezjistit, proto dva pokusy
+            if (l != null) for (k in 0 until 2) {
+                try {
+                    @Suppress("DEPRECATION")
+                    val a = Geocoder(this, Locale("cs", "CZ")).getFromLocation(l.latitude, l.longitude, 3) ?: emptyList()
+                    name = a.firstNotNullOfOrNull { it.locality } ?: a.firstNotNullOfOrNull { it.subAdminArea } ?: ""
+                } catch (e: Exception) { Log.add(this, "název místa: " + e) }
+                if (name.isNotEmpty()) break
+                if (k == 0) Thread.sleep(800)
+            }
             val o = JSONObject()
-            if (l != null) { o.put("lat", l.latitude); o.put("lon", l.longitude); o.put("name", name) } else o.put("err", err)
+            if (l != null) { o.put("lat", l.latitude); o.put("lon", l.longitude); o.put("name", name); o.put("at", l.time) } else o.put("err", err)
             js("window.pocLoc&&pocLoc($o)")
         }.start()
     }

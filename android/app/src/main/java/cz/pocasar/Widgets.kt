@@ -67,6 +67,7 @@ object Widgets {
         val mute = Color.parseColor(if (light) "#4D5B51" else "#98A69B")
         val accent = Color.parseColor(if (light) "#35624F" else "#8FC4A6")
         val now = Weather.view(c)
+        val place = p.getString("name", "") ?: ""
         val sets = listOf(WidgetBig::class.java to R.layout.widget_big, WidgetSmall::class.java to R.layout.widget_small, WidgetStrip::class.java to R.layout.widget_strip)
         for ((cls, layout) in sets) {
             try {
@@ -80,7 +81,7 @@ object Widgets {
                 v.setTextColor(R.id.note, mute)
                 v.setTextViewText(R.id.temp, now?.temp ?: "–")
                 v.setTextViewText(R.id.rain, now?.rain ?: "– %")
-                v.setTextViewText(R.id.note, now?.note ?: "otevři Počasář")
+                v.setTextViewText(R.id.note, if (now == null) "otevři Počasář" else if (place.isEmpty()) now.note else now.note + " · " + place)
                 v.setImageViewResource(R.id.icon, icon(now?.kind ?: "cloud", light))
                 if (layout == R.layout.widget_big) {
                     v.setInt(R.id.line, "setBackgroundColor", Color.parseColor(if (light) "#C5CDC1" else "#33403A"))
