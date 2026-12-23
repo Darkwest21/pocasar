@@ -192,6 +192,14 @@ with sync_playwright() as p:
     assert "používáš" in T(".cmp>div >> nth=0"); g.click("[aria-label='Další den']"); assert "Úterý 22. 12." in T(".dn"); shot("70-cmp")
     for _ in range(4): g.click("[aria-label='Další den']")
     assert "tak daleko nevidí" in T(".cmp>div >> nth=3"); assert st["n"] == n + 1; g.evaluate("dsel=''")
+    # po hodinách: od teď aspoň 24 hodin přes půlnoc, čísla z hodiny k+1
+    g.click("text=Po hodinách"); H = g.locator(".hc thead th").all_inner_texts(); assert H[1:4] == ["Teď", "23:00", "Út"] and len(H) == 25, H
+    R1 = lambda i: [t.replace("\u00a0", " ").split("\n")[0] for t in g.locator(".hc tbody tr").nth(i).locator("td").all_inner_texts()]
+    assert R1(0)[:3] == ["23 %", "24 %", "25 %"] and R1(1)[0] == "33 %" and g.locator(".hc tbody tr").count() == 7
+    assert "Nejvíc se neshodnou teď: 23 až 83 %" in T().replace("\u00a0", " "), T(); assert g.locator(".hc th.on").inner_text() == "Automatika"; shot("80-hodiny")
+    g.click("[aria-label='Další den']"); H = g.locator(".hc thead th").all_inner_texts(); assert H[1:3] == ["Út", "01:00"] and len(H) == 25 and st["n"] == n + 1, H
+    for w in (320, 390): g.set_viewport_size({"width": w, "height": 844}); assert g.evaluate("document.documentElement.scrollWidth<=innerWidth"), w
+    g.click("text=Celý den"); g.evaluate("dsel='';CM.f[key(P())].d.forEach(x=>x.v[5][0]=100);draw()"); hh = [b["height"] for b in (e.bounding_box() for e in g.locator(".cmp>div").all())]; assert max(hh) - min(hh) < 2, hh
     # přesnost proti měření: přeskočí stanici bez teplot, spočítá trefené dny a chybu teploty
     g.click("text=Přesnost"); g.wait_for_timeout(1500); assert g.locator(".acc").count(), (T(), g.evaluate("LG.slice(-4)"), st.get("acc"))
     days = [LASTD - dt.timedelta(k) for k in range(60)]; days = [d for d in days if d != dt.date(2026, 12, 5)]
@@ -217,6 +225,18 @@ with sync_playwright() as p:
     n15 = g.evaluate("""(()=>{const j=JSON.parse(JSON.stringify(C(P()).data)),h=j.hourly,d=j.daily;const t0=h.time[0],D=d.time[0];for(const n in h)h[n]=Array.from({length:360},(_,k)=>n==='time'?t0+k*3600:h[n][k%160]);for(const n in d)d[n]=Array.from({length:15},(_,k)=>n==='time'?D+k*86400:d[n][k%5]);
       S.cache[key(P())]={data:j,at:Date.now()};go('home');return[document.querySelectorAll('.days button').length,document.querySelectorAll('.hrs>div').length,document.querySelectorAll('.days button')[14].innerText,scrollTo(0,1200)]})()""")
     assert n15[0] == 15 and n15[1] == 360 - 22 and n15[2].startswith("Po 4. 1."), n15; shot("62-14dni"); g.evaluate("go('set')")
+    # srážky teď podle radaru: má přednost před modelem, starý snímek a chyba se neberou
+    g.evaluate("go('src')"); g.click("text=Porovnat přesnost"); assert g.locator("[data-a=ctab][data-v=a]").get_attribute("aria-pressed") == "true"; g.evaluate("CM.tab='f';go('home')")
+    g.evaluate("delete RN[key(P())];S.rOff=0;S.cache[key(P())].data.current={time:Date.now()/1000|0,temperature_2m:3,apparent_temperature:0,weather_code:3,is_day:1};S.cache[key(P())].data.hourly.precipitation_probability.fill(0);S.cache[key(P())].at=Date.now();draw();auto(P());auto(P())")
+    NR = "CALLS.filter(c=>c[0]==='nowRain').length"; nr = g.evaluate(NR); k0 = g.evaluate("key(P())"); assert g.evaluate("CALLS.filter(c=>c[0]==='nowRain').pop().slice(1).join()") == k0
+    now_ = lambda s, age=8: g.evaluate("([k,s,a])=>pocNow(k,Date.now()-a*60000,s)", [k0, s, age]); RB = lambda: (T(".rain b").replace("\u00a0", " "), T(".cd"), T(".rain small").strip(), T(".hrs div >> nth=0 >> .pc").replace("\u00a0", " "))
+    now_(0); assert RB() == ("0 %", "Zataženo", "Radar", "0 %"), RB()
+    now_(1); assert RB()[:2] == ("Možná", "Zataženo, možná slabé srážky") and RB()[3] == "Možná", RB(); shot("81-mozna")
+    now_(2); assert RB()[0] == "Ano" and RB()[1] == "Prší" and "teď tu padají" in RB()[2] and g.get_attribute(".hero use", "href") == "#i-rain", RB(); shot("82-ano")
+    g.evaluate("S.rOff=1;draw()"); assert RB()[0] == "0 %" and RB()[1] == "Prší"; g.evaluate("S.rOff=0;S.cache[key(P())].data.current.temperature_2m=0;draw()"); assert RB()[1] == "Sněží"
+    now_(2, 40); assert RB()[:2] == ("0 %", "Zataženo"); now_(-1); assert RB()[0] == "0 %"
+    g.evaluate("auto(P())"); assert g.evaluate(NR) == nr; g.evaluate("k=>pocNow(k,0,0)", k0); g.clock.run_for(130000); assert g.evaluate(NR) > nr
+    g.evaluate("RN[key(P())]={t:0,s:0,next:Date.now()+9e9};S.rOff=1;go('set')")
     # radar: falešné snímky ve stejném rozložení jako ČHMÚ (680×460, mapa vlevo dole, popisek přes mapu)
     MK = """(wet)=>{const c=document.createElement('canvas');c.width=680;c.height=460;const x=c.getContext('2d');
       x.fillStyle='rgb(252,0,0)';x.fillRect(0,0,680,70);x.fillRect(610,82,70,378);x.fillStyle='rgb(192,192,192)';x.fillRect(560,82,38,40);x.fillStyle='rgb(132,108,156)';x.fillRect(300,300,40,40);
@@ -242,6 +262,8 @@ with sync_playwright() as p:
     for _ in range(10): g.click("#ro")
     assert g.evaluate("CALLS.filter(c=>c[0]==='radar').length") == 1
     for w, e in (("k=>true", "do hodiny nepřestanou"), ("k=>k<2", "přestanou asi za"), ("k=>false", "Do hodiny bez srážek")): feed(w); assert e in T("#rs"), (e, T("#rs"))
+    # jen slabé srážky ve výšce (barva z ostrého snímku 23. 12. 2026) = možná
+    mk0 = MK; MK = MK.replace("rgb(0,160,0)", "rgb(132,108,156)"); feed("k=>true"); assert "možná slabě prší" in T("#rs"), T("#rs"); MK = mk0
     g.evaluate("R.fr=[]"); feed("k=>true", False); assert T("#rs") == "Teď tu padají srážky."
     g.evaluate("pocRad(1,0,'nesmysl');pocRadEnd('Radar se nepovedlo stáhnout.')"); g.wait_for_timeout(50); assert g.evaluate("R.fr.length") == 7
     assert "mimo dosah" in g.evaluate("(()=>{const o=S.places;S.places=[{lat:40,lon:10,name:'Řím'}];const t=radText();S.places=o;return t})()")

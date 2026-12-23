@@ -87,6 +87,18 @@ class MainActivity : Activity() {
             }.start()
         }
 
+        /* padá teď něco u místa? Odpověď: klíč místa, čas snímku (0 = nepovedlo se), stav */
+        @JavascriptInterface
+        fun nowRain(lat: String, lon: String) {
+            val la = lat.toDoubleOrNull() ?: return
+            val lo = lon.toDoubleOrNull() ?: return
+            Thread {
+                val r = try { Radar.now(applicationContext, la, lo, System.currentTimeMillis()) } catch (e: Exception) { Log.add(this@MainActivity, "radar teď: " + e); null }
+                if (r != null && Weather.keepRadar(applicationContext, "$lat,$lon", r.first, r.second)) Widgets.draw(applicationContext)
+                js("window.pocNow&&pocNow(" + JSONObject.quote("$lat,$lon") + "," + (r?.first ?: 0L) + "," + (r?.second ?: 0) + ")")
+            }.start()
+        }
+
         /* záložní kontrola verze bez GitHub API (to má limit dotazů): číslo je v přesměrování */
         @JavascriptInterface
         fun latest() {

@@ -148,6 +148,31 @@ object Weather {
         return if (prob < 10 && (k == "rain" || k == "snow" || k == "storm")) "cloud" else k
     }
 
+    /* Radar u hlavního místa pro widget. Vrací true, když se má widget překreslit. */
+    fun radar(c: Context): Boolean {
+        val p = prefs(c)
+        val lat = p.getString("lat", null) ?: return false
+        val lon = p.getString("lon", null) ?: return false
+        return try {
+            val r = Radar.now(c, lat.toDouble(), lon.toDouble(), System.currentTimeMillis()) ?: return false
+            keepRadar(c, "$lat,$lon", r.first, r.second)
+        } catch (e: Exception) { Log.add(c, "widget: radar: " + e); false }
+    }
+
+    fun keepRadar(c: Context, key: String, t: Long, state: Int): Boolean {
+        val p = prefs(c)
+        if (key != p.getString("lat", "") + "," + p.getString("lon", "")) return false
+        p.edit().putString("radK", key).putLong("radT", t).putInt("radS", state).commit()
+        return true
+    }
+
+    /* co říká radar teď: 2 padá, 1 možná, 0 nic nebo starý snímek; stejně to má index.html */
+    private fun radarNow(c: Context, nowMs: Long): Int {
+        val p = prefs(c)
+        val fresh = nowMs - p.getLong("radT", 0L) in -300_000L until 25 * 60_000L
+        return if (fresh && p.getString("radK", "") == p.getString("lat", "") + "," + p.getString("lon", "")) maxOf(0, p.getInt("radS", 0)) else 0
+    }
+
     /* na kdy se ukazují srážky; stejné popisky má index.html */
     fun soon(n: Int): String = when (n) { 0 -> "teď"; 1 -> "za hodinu"; in 2..4 -> "za $n hodiny"; else -> "za $n hodin" }
 
@@ -189,7 +214,17 @@ object Weather {
                 days.add(DayRow(names[date.dayOfWeek.value - 1], dayKind(d.getJSONArray("weather_code").optInt(k, 3), num(d.getJSONArray("precipitation_probability_max"), k)),
                     deg(num(d.getJSONArray("temperature_2m_max"), k)), deg(num(d.getJSONArray("temperature_2m_min"), k))))
             }
-            Now(deg(temp), kind(code, day), if (r.isNaN()) "– %" else String.format(Locale.ROOT, "%d %%", r.roundToInt()), note, days)
+            // skutečnost z radaru má přednost před odhadem modelu
+            val rad = radarNow(c, nowMs)
+            val k = kind(code, day)
+            val live = if (rad == 2 && k != "rain" && k != "snow" && k != "storm") (if (!temp.isNaN() && temp.roundToInt() <= 1) "snow" else "rain") else k
+            val rain = when {
+                shift == 0 && rad == 2 -> "Ano"
+                shift == 0 && rad == 1 && (r.isNaN() || r.roundToInt() < 30) -> "Možná"
+                r.isNaN() -> "– %"
+                else -> String.format(Locale.ROOT, "%d %%", r.roundToInt())
+            }
+            Now(deg(temp), live, rain, note, days)
         } catch (e: Exception) {
             Log.add(c, "widget: data nejdou přečíst: " + e)
             null

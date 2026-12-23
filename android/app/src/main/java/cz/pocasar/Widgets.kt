@@ -31,7 +31,10 @@ open class BaseWidget : AppWidgetProvider() {
         // vysílání držíme nejvýš 8 s, jinak by Android mohl hlásit, že aplikace nereaguje
         Handler(Looper.getMainLooper()).postDelayed({ fin() }, 8000)
         Thread {
-            try { if (Weather.refresh(app, 20 * 60_000L)) Widgets.draw(app) } finally { fin() }
+            try { 
+                if (Weather.refresh(app, 20 * 60_000L)) Widgets.draw(app)
+                if (Weather.radar(app)) Widgets.draw(app)
+            } finally { fin() }
         }.start()
     }
 }
