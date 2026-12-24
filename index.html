@@ -81,7 +81,8 @@ textarea{width:100%;height:46vh;border-radius:16px;border:1.5px solid var(--ln);
 <script>
 "use strict";
 const APP=window.PocasarApp||null,GH="Darkwest21/pocasar";
-const CHLOG=[["14","24. 12. 2026",["Jedno číslo verze všude: v appce, v novinkách i na GitHubu"]],
+const CHLOG=[["15","25. 12. 2026",["Aktualizovat si nejdřív ověří, co je nejnovější, a stáhne rovnou to"]],
+["14","24. 12. 2026",["Jedno číslo verze všude: v appce, v novinkách i na GitHubu"]],
 ["13","23. 12. 2026",["Aktualizace probíhá celá v appce: nic se nestahuje do telefonu a není potřeba otevírat soubory"]],
 ["12","23. 12. 2026",["Přepínání míst a dnů reaguje mnohem rychleji","Klepnutí se už neztratí, když se zrovna načítá počasí"]],
 ["11","23. 12. 2026",["U tvojí polohy je vždy vidět název obce a čas, kdy byla zjištěná","Poloha se hledá čerstvá při každém otevření a pak každých 5 minut","Widget ukazuje i místo","Nová verze se na úvodu nabízí až dole"]],
@@ -279,9 +280,11 @@ async function checkUpdate(){
   if(!APP)throw new Error("pauza");const n=await latestTag();updSet({n,sz:0,url:`https://github.com/${GH}/releases/download/apk-${n}/pocasar.apk`})}
 const chkLeft=()=>Math.max(0,Math.ceil((chkT+60000-Date.now())/1000));
 async function chk(){if(updBusy)return;if(chkLeft()>0){updM="Právě zkontrolováno.";draw();return}
-  chkT=Date.now();updBusy=true;updM="Hledám…";draw();try{await checkUpdate();updM=updNew()?"":"✓ Máš nejnovější verzi."}catch(e){L("aktualizace: "+e.message);updM="Nepodařilo se spojit s GitHubem. Zkus to později."}updBusy=false;if(scr==="set"||scr==="home")draw()}
-const updLbl=()=>updRun?"Stahuji… "+(updM.match(/\d+ %/)||[""])[0]:S.upd&&S.updDl===S.upd.n?"Nainstalovat":"Aktualizovat";
-function doUpdate(){if(!S.upd||updRun)return;L("aktualizace na "+S.upd.n);if(!APP){location.href=S.upd.url;return}updRun=1;updM="Stahuji novou verzi…";draw();if(APP.webUpdate){APP.webUpdate(S.upd.n)}else APP.installUpdate(S.upd.url);clearTimeout(doUpdate.t);doUpdate.t=setTimeout(()=>{updRun=0;updUi()},S.updDl===S.upd.n?3000:300000)}
+  chkT=Date.now();updBusy=true;updM="Hledám…";draw();try{await checkUpdate();updM=updNew()?"✓ Novější verze než "+S.upd.n+" není.":"✓ Máš nejnovější verzi."}catch(e){L("aktualizace: "+e.message);updM="Nepodařilo se spojit s GitHubem. Zkus to později."}updBusy=false;if(scr==="set"||scr==="home")draw()}
+const updLbl=()=>updRun?/^Hledám/.test(updM)?"Hledám…":"Stahuji… "+(updM.match(/\d+ %/)||[""])[0]:S.upd&&S.updDl===S.upd.n?"Nainstalovat":"Aktualizovat";
+async function doUpdate(){if(!S.upd||updRun||updBusy)return;if(!APP){location.href=S.upd.url;return}updRun=1;
+  if(Date.now()-S.upd.t>60000){updM="Hledám nejnovější verzi…";draw();try{await checkUpdate()}catch(e){L("aktualizace: "+e.message)}if(!updNew()){updRun=0;updM="✓ Máš nejnovější verzi.";draw();return}}
+  updM="Stahuji novou verzi…";draw();L("aktualizace na "+S.upd.n);if(APP.webUpdate){APP.webUpdate(S.upd.n)}else APP.installUpdate(S.upd.url);clearTimeout(doUpdate.t);doUpdate.t=setTimeout(()=>{updRun=0;updUi()},S.updDl===S.upd.n?3000:300000)}
 const updUi=()=>{const e=$("#updM"),b=$("#updB");if(e){e.textContent=updM;e.hidden=!updM}if(b){b.textContent=updLbl();b.disabled=!!updRun}};
 window.pocApk=()=>{updM="Tahle verze mění i appku samotnou, proto se musí jednou nainstalovat.";updUi();APP.installUpdate(S.upd.url)};
 window.pocUpd=t=>{updM=t;if(/^Staženo/.test(t)&&S.upd){S.updDl=S.upd.n;save();updRun=0}else if(/nepovedl|zrušeno|prohlížeč/i.test(t)){S.updDl=0;save();updRun=0}updUi()};

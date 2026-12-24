@@ -292,7 +292,7 @@ with sync_playwright() as p:
     g.clock.run_for(61000); g.click("[aria-label='Zkontrolovat aktualizaci']"); g.wait_for_selector("text=Máš nejnovější verzi")
     st["tag"] = "apk-4"; g.clock.run_for(61000); g.click("[aria-label='Zkontrolovat aktualizaci']"); g.wait_for_selector("text=nová verze 4"); shot("5-update")
     g.evaluate("pocBack()"); assert "nová verze 4" in T() and g.locator(".dot").count() == 1; shot("6-home-update"); g.click("text=Později"); assert "nová verze" not in T()
-    g.click("[aria-label^=Nastavení]"); g.click("#updB"); assert g.evaluate("CALLS.some(c=>c[0]==='webUpdate'&&c[1]===4)")
+    g.click("[aria-label^=Nastavení]"); g.evaluate("S.upd.t=0"); g.click("#updB"); g.wait_for_function("CALLS.some(c=>c[0]==='webUpdate')"); assert g.evaluate("CALLS.some(c=>c[0]==='webUpdate'&&c[1]===4)")
     g.evaluate("pocUpd('Stahuji novou verzi… 40 %')"); assert "40 %" in T("#updM") and "40 %" in T("#updB") and g.is_disabled("#updB")
     g.evaluate("pocUpd('Staženo. Otevírám Stažené soubory')"); assert T("#updB") == "Nainstalovat" and g.is_enabled("#updB")
     g.evaluate("pocApk()"); assert g.evaluate("CALLS.some(c=>c[0]==='installUpdate'&&c[1].endsWith('apk-4/pocasar.apk'))")
