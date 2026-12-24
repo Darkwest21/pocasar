@@ -1,0 +1,11 @@
+// Číslo verze do APK bez zásahu do build.gradle.kts: ten patří do otisku nativní části
+// a jeho změna by zbytečně vynutila instalaci APK místo aktualizace uvnitř appky.
+def v = System.getenv('VERZE')
+allprojects {
+    plugins.withId('com.android.application') {
+        androidComponents.finalizeDsl { ext ->
+            ext.defaultConfig.versionCode = v as int
+            ext.defaultConfig.versionName = v
+        }
+    }
+}

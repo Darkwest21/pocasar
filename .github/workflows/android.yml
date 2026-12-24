@@ -41,7 +41,7 @@ jobs:
           echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> $GITHUB_ENV
           echo "KEYSTORE_PASS=$PASS" >> $GITHUB_ENV
       - name: Build APK
-        run: gradle -p android assembleRelease --stacktrace -Pandroid.injected.version.code=$VERZE -Pandroid.injected.version.name=$VERZE
+        run: gradle -p android assembleRelease --stacktrace -I tools/verze.init.gradle
       - name: Play Protect pojistka (zakázaná oprávnění, ne-debug)
         run: |
           APK=android/app/build/outputs/apk/release/app-release.apk
