@@ -14,6 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Číslo verze (jedno všude, musí být vyšší než poslední vydání)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/verze.py --vydat
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -37,12 +41,13 @@ jobs:
           echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> $GITHUB_ENV
           echo "KEYSTORE_PASS=$PASS" >> $GITHUB_ENV
       - name: Build APK
-        run: gradle -p android assembleRelease --stacktrace
+        run: gradle -p android assembleRelease --stacktrace -Pandroid.injected.version.code=$VERZE -Pandroid.injected.version.name=$VERZE
       - name: Play Protect pojistka (zakázaná oprávnění, ne-debug)
         run: |
           APK=android/app/build/outputs/apk/release/app-release.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           "$BT"/aapt dump badging $APK > badging.txt
+          grep -q "versionCode='$VERZE' versionName='$VERZE'" badging.txt || { head -1 badging.txt; echo "::error::Verze v APK nesedí"; exit 1; }
           grep uses-permission badging.txt
           if grep -E "REQUEST_INSTALL_PACKAGES|QUERY_ALL_PACKAGES|_SMS|BIND_ACCESSIBILITY|NOTIFICATION_LISTENER|SYSTEM_ALERT_WINDOW|READ_CONTACTS|READ_CALL_LOG|REQUEST_DELETE_PACKAGES|BACKGROUND_LOCATION|application-debuggable" badging.txt; then echo "::error::Rizikové oprávnění nebo debug APK"; exit 1; fi
           "$BT"/apksigner verify --print-certs $APK | head -3
@@ -50,9 +55,9 @@ jobs:
       - name: Balíček pro aktualizaci uvnitř appky
         run: |
           (cd android/app/src/main/assets/www && zip -qr -X "$GITHUB_WORKSPACE/web.zip" .)
-          printf '{"n":%s,"nat":"%s","sha256":"%s","size":%s}\n' "${{ github.run_number }}" "$(cat android/app/build/native.txt)" "$(sha256sum web.zip | cut -d' ' -f1)" "$(stat -c%s web.zip)" > web.json
+          printf '{"n":%s,"nat":"%s","sha256":"%s","size":%s}\n' "$VERZE" "$(cat android/app/build/native.txt)" "$(sha256sum web.zip | cut -d' ' -f1)" "$(stat -c%s web.zip)" > web.json
           cat web.json
       - name: Zveřejnit verzi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "apk-${{ github.run_number }}" pocasar.apk web.zip web.json --latest --title "Počasář (${{ github.run_number }})" --notes "Stáhni pocasar.apk a nainstaluj v telefonu."
+        run: gh release create "apk-$VERZE" pocasar.apk web.zip web.json --latest --title "Počasář $VERZE" --notes "Stáhni pocasar.apk a nainstaluj v telefonu."
