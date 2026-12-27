@@ -88,7 +88,7 @@ with sync_playwright() as p:
     # 22:30 -> za hodinu 23:30 -> hodina 23–24 -> hodnota s časem 24:00 = index 24
     assert T(".rain b").replace("\u00a0", " ") == "24 %", T(".rain b")
     assert T(".hrs div >> nth=0").split()[0] == "Teď" and T(".hrs div >> nth=1").split()[0] == "23:00" and T(".hrs div >> nth=1").split()[-2:] == ["24", "%"] and T(".hrs div >> nth=2").split()[0] == "Úterý" and g.locator(".hrs div").count() == 2 + 6 * 24
-    d = T(".days"); assert d.startswith("Dnes 21. 12.") and "Út 22. 12." in d and "Po " not in d and "Ne 27. 12." in d and "–" in d, d
+    d = " ".join(T(".days").split()); assert d.startswith("Dnes 21. 12.") and "Út 22. 12." in d and "Po " not in d and "Ne 27. 12." in d and "–" in d, d
     # "Teď" ukazuje totéž co velká teplota nahoře
     assert T(".hrs div >> nth=0 >> b") == T(".t") and g.get_attribute(".hrs div >> nth=0 >> use", "href") == "#i-partn"
     # hodiny jedou přes půlnoc a den se mění podle posunu
@@ -238,7 +238,7 @@ with sync_playwright() as p:
     # 14 dní dopředu
     assert "forecast_days=15" in st["url"]; g.evaluate("go('home')")
     n15 = g.evaluate("""(()=>{const j=JSON.parse(JSON.stringify(C(P()).data)),h=j.hourly,d=j.daily;const t0=h.time[0],D=d.time[0];for(const n in h)h[n]=Array.from({length:360},(_,k)=>n==='time'?t0+k*3600:h[n][k%160]);for(const n in d)d[n]=Array.from({length:15},(_,k)=>n==='time'?D+k*86400:d[n][k%5]);
-      S.cache[key(P())]={data:j,at:Date.now()};go('home');return[document.querySelectorAll('.days button').length,document.querySelectorAll('.hrs>div').length,document.querySelectorAll('.days button')[14].innerText,scrollTo(0,1200)]})()""")
+      S.cache[key(P())]={data:j,at:Date.now()};go('home');return[document.querySelectorAll('.days button').length,document.querySelectorAll('.hrs>div').length,document.querySelectorAll('.days button')[14].textContent,scrollTo(0,1200)]})()""")
     assert n15[0] == 15 and n15[1] == 360 - 22 and n15[2].startswith("Po 4. 1."), n15; shot("62-14dni"); g.evaluate("go('set')")
     # srážky teď podle radaru: má přednost před modelem, starý snímek a chyba se neberou
     g.evaluate("go('src')"); g.click("text=Porovnat přesnost"); assert g.locator("[data-a=ctab][data-v=a]").get_attribute("aria-pressed") == "true"; g.evaluate("CM.tab='f';go('home')")
@@ -319,7 +319,9 @@ with sync_playwright() as p:
     g.evaluate("go('home')"); shot("63-datum")
     for w in (320, 360, 430):
         g.set_viewport_size({"width": w, "height": 740})
-        assert g.evaluate("[...document.querySelectorAll('.days button')].every(b=>{const r=document.createRange();r.selectNodeContents(b.querySelector('b'));return r.getBoundingClientRect().right<=b.querySelector('svg').getBoundingClientRect().left})"), w
+        # sloupečky: den, číslo a měsíc začínají (číslo končí) ve všech řádcích stejně a nepřekrývají se
+        assert g.evaluate("(()=>{const q=[...document.querySelectorAll('.dt')].map(b=>[...b.children].map(e=>{const r=document.createRange();r.selectNodeContents(e);const x=r.getBoundingClientRect();return[x.left,x.right]}));const eq=f=>Math.max(...q.map(f))-Math.min(...q.map(f))<1;return eq(a=>a[0][0])&&eq(a=>a[1][1])&&eq(a=>a[2][0])&&q.every(a=>a[0][1]<=a[1][0]&&a[1][1]<=a[2][0])})()"), w
+        assert g.evaluate("[...document.querySelectorAll('.days button')].every(b=>{const r=document.createRange();r.selectNodeContents(b.querySelector('.dt').lastChild);return r.getBoundingClientRect().right<=b.querySelector('svg').getBoundingClientRect().left})"), w
         g.set_viewport_size({"width": w, "height": 740}); assert g.evaluate("document.documentElement.scrollWidth<=innerWidth"), w
     # přechod z verze 1.0: jedno místo se nesmí ztratit
     y = x.new_page(); y.on("pageerror", lambda e: errs.append(str(e))); y.clock.install(time=NOW)
