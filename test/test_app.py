@@ -88,19 +88,19 @@ with sync_playwright() as p:
     # 22:30 -> za hodinu 23:30 -> hodina 23–24 -> hodnota s časem 24:00 = index 24
     assert T(".rain b").replace("\u00a0", " ") == "24 %", T(".rain b")
     assert T(".hrs div >> nth=0").split()[0] == "Teď" and T(".hrs div >> nth=1").split()[0] == "23:00" and T(".hrs div >> nth=1").split()[-2:] == ["24", "%"] and T(".hrs div >> nth=2").split()[0] == "Úterý" and g.locator(".hrs div").count() == 2 + 6 * 24
-    d = T(".days"); assert d.startswith("Dnes") and "Úterý" in d and "Pondělí" not in d and "Neděle" in d and "–" in d, d
+    d = T(".days"); assert d.startswith("Dnes 21. 12.") and "Út 22. 12." in d and "Po " not in d and "Ne 27. 12." in d and "–" in d, d
     # "Teď" ukazuje totéž co velká teplota nahoře
     assert T(".hrs div >> nth=0 >> b") == T(".t") and g.get_attribute(".hrs div >> nth=0 >> use", "href") == "#i-partn"
     # hodiny jedou přes půlnoc a den se mění podle posunu
-    ROW = lambda: T(".days [aria-pressed=true]").split()[0]
+    DN = {"Po": "Pondělí", "Út": "Úterý", "St": "Středa", "Čt": "Čtvrtek", "Pá": "Pátek", "So": "Sobota", "Ne": "Neděle"}; ROW = lambda: (lambda q: DN.get(q, q))(T(".days [aria-pressed=true]").split()[0])
     settle = lambda: g.wait_for_timeout(1900)  # posun k vzdálenému dni chvíli trvá
     settle(); scroll = lambda n: (g.evaluate("n=>{const y=document.querySelector('.hrs'),h=y.firstElementChild,q=new Touch({identifier:1,target:h,clientX:9,clientY:9});h.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,touches:[q]}));y.scrollLeft=n*y.firstElementChild.offsetWidth}", n), g.wait_for_timeout(80))
     for n, day in ((0, "Dnes"), (1, "Dnes"), (2, "Úterý"), (25, "Úterý"), (26, "Středa"), (100, "Sobota"), (1, "Dnes")):
         scroll(n); assert ROW() == day and T(".dayc h2").startswith(day), (n, day, ROW(), T(".dayc h2"))
-    g.click(".days >> text=Středa"); assert ROW() == "Středa" and "Středa 23. 12." in T(".dn"); settle()
+    g.click(".days >> text=St 2"); assert ROW() == "Středa" and "Středa 23. 12." in T(".dn"); settle()
     assert ROW() == "Středa" and g.evaluate("(()=>{const y=document.querySelector('.hrs');return Math.round(y.scrollLeft/y.firstElementChild.offsetWidth)})()") == 26
     g.evaluate("draw()"); g.wait_for_timeout(50); assert ROW() == "Středa" and g.evaluate("document.querySelector('.hrs').scrollLeft") > 500
-    g.click(".days >> text=Pátek"); scroll(24); g.wait_for_timeout(300); assert ROW() == "Úterý" and T(".dayc h2").startswith("Úterý"), ROW(); shot("50-midnight"); scroll(26); settle()
+    g.click(".days >> text=Pá 2"); scroll(24); g.wait_for_timeout(300); assert ROW() == "Úterý" and T(".dayc h2").startswith("Úterý"), ROW(); shot("50-midnight"); scroll(26); settle()
     g.click("[aria-label='Další den']"); assert "Čtvrtek 24. 12." in T(".dn")
     for _ in range(3): g.click("[aria-label='Další den']")
     assert "Neděle" in T(".dn") and g.is_disabled("[aria-label='Další den']")
@@ -110,10 +110,10 @@ with sync_playwright() as p:
     # vývoj: dřívější předpovědi z appky i z widgetu
     g.evaluate("""(()=>{const h=S.hist['49.22,17.66'];h['2026-12-23']['2026-12-20']=[2,-4,60];h['2026-12-23']['2026-12-19']=[6,0,70];h['2026-12-24']['2026-12-20']=[1,-5,0];h['2026-12-25']['2026-12-18']=[7,0,95];
       window.HIST=JSON.stringify({'49.22,17.66':{'2026-12-26':{'2026-12-20':'-10.0;-15.0;'},'2026-12-22':{'2026-12-20':'3;-1;10'},'2026-12-23':{'2026-12-20':'99;99;99'}},'1,1':{'2026-12-26':{'2026-12-20':'1;1;1'}}});histNative();draw()})()""")
-    m = lambda d: g.inner_text(f".days button:has-text('{d}') .mk").replace("\u00a0", " ")
+    m = lambda d: g.inner_text(f".days button:has-text('{d[:2]} 2') .mk").replace("\u00a0", " ")
     assert (m("Úterý"), m("Středa"), m("Čtvrtek"), m("Pátek"), m("Sobota"), m("Neděle")) == ("▲ 20 %", "▼ 55 %", "", "▼ 4°", "", ""), [m(x) for x in ("Úterý","Středa","Čtvrtek","Pátek","Sobota","Neděle")]
     assert g.evaluate("!S.hist['1,1']")
-    g.click(".days >> text=Středa"); assert T(".chg").replace("\u00a0", " ").strip() == "Včera to vypadalo na 60 %, teď 5 %"; shot("30-day")
+    g.click(".days >> text=St 2"); assert T(".chg").replace("\u00a0", " ").strip() == "Včera to vypadalo na 60 %, teď 5 %"; shot("30-day")
     g.click(".chg"); tx = T().replace("\u00a0", " "); assert "zlepšuje: srážky z 70 na 5 %, o 4° chladněji" in tx and "spíš málo" in tx and g.locator(".gr").count() == 2, tx; shot("31-vyvoj")
     g.click("[aria-label='Další den']"); assert "Předpověď drží" in T() and "zatím nevím" in T(); g.click("[aria-label='Další den']"); assert "o 4° chladněji" in T() or "mění" in T()
     g.evaluate("pocBack();pocBack()")
@@ -316,7 +316,10 @@ with sync_playwright() as p:
       const hz=v.hours[1];if(hz&&v.rain!==hz.p)o.push('rain '+now);if(i<165&&v.rain!==j.hourly.precipitation_probability[i+2]+' %')o.push('idx '+now);if(v.days.length>15||v.days[0].d!==v.today||v.days.some(d=>!v.hours.some(h=>h.d===d.d)))o.push('len')}
       if(view(j,j.hourly.time[0]-1)||view(j,j.hourly.time[167]+3600))o.push('mimo rozsah');for(let c=0;c<100;c++)for(const d of[0,1])if(!document.getElementById('i-'+kind(c,d)))o.push('ikona '+c);return o}""", fc())
     assert not bad, bad[:5]
+    g.evaluate("go('home')"); shot("63-datum")
     for w in (320, 360, 430):
+        g.set_viewport_size({"width": w, "height": 740})
+        assert g.evaluate("[...document.querySelectorAll('.days button')].every(b=>{const r=document.createRange();r.selectNodeContents(b.querySelector('b'));return r.getBoundingClientRect().right<=b.querySelector('svg').getBoundingClientRect().left})"), w
         g.set_viewport_size({"width": w, "height": 740}); assert g.evaluate("document.documentElement.scrollWidth<=innerWidth"), w
     # přechod z verze 1.0: jedno místo se nesmí ztratit
     y = x.new_page(); y.on("pageerror", lambda e: errs.append(str(e))); y.clock.install(time=NOW)
