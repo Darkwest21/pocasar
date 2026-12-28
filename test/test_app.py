@@ -90,7 +90,7 @@ with sync_playwright() as p:
     # 22:30 -> za hodinu 23:30 -> hodina 23–24 -> hodnota s časem 24:00 = index 24
     assert T(".rain b").replace("\u00a0", " ") == "24 %", T(".rain b")
     assert T(".hrs div >> nth=0").split()[0] == "Teď" and T(".hrs div >> nth=1").split()[0] == "23:00" and T(".hrs div >> nth=1").split()[-4:] == ["24", "%", "12", "mm"] and T(".hrs div >> nth=2").split()[0] == "Úterý" and g.locator(".hrs div").count() == 2 + 6 * 24
-    d = " ".join(T(".days").split()); assert d.startswith("Dnes 21. 12.") and "Út 22. 12." in d and "Po " not in d and "Ne 27. 12." in d and "–" in d, d
+    d = " ".join(T(".days").split()); assert " Dnes 21. 12." in d and "Út 22. 12." in d and "Po " not in d and "Ne 27. 12." in d and "–" in d, d
     # "Teď" ukazuje totéž co velká teplota nahoře
     assert T(".hrs div >> nth=0 >> b") == T(".t") and g.get_attribute(".hrs div >> nth=0 >> use", "href") == "#i-partn"
     # hodiny jedou přes půlnoc a den se mění podle posunu
@@ -211,6 +211,18 @@ with sync_playwright() as p:
     assert g.evaluate("(()=>{const w=Date.now,t=Date.parse('2026-12-29T12:20:30Z');Date.now=()=>t;try{return sunCard({lat:49.71,lon:14.9})}finally{Date.now=w}})()").count("světlo ještě 2 h 47 min") == 1 and g.evaluate("[hmL(59),hmL(60),hmL(0),hmL(125)].join('|')") == "59 min|1 h|0 min|2 h 5 min"
     for w in (320, 390): g.set_viewport_size({"width": w, "height": 844}); assert g.evaluate("document.documentElement.scrollWidth<=innerWidth"), w
     g.evaluate("go('home')")
+    # výhled jednou větou
+    OL = lambda x, p=None, c=None: g.evaluate("""([x,p,c])=>{const t0=Date.parse('2026-12-27T00:00Z')/1000-3600,n=x.length,j={utc_offset_seconds:3600,timezone:'Europe/Prague',current:{time:t0+36e3,temperature_2m:1,weather_code:3,is_day:1},hourly:{time:[],temperature_2m:[],precipitation_probability:[],weather_code:[],is_day:[]},daily:{time:x.map((_,i)=>t0+i*86400),weather_code:x.map(()=>3),temperature_2m_max:x,temperature_2m_min:x,precipitation_probability_max:p||x.map(()=>20)}};
+      if(c)j.hourly.cloud_cover=[];for(let k=0;k<n*24;k++){j.hourly.time.push(t0+k*3600);j.hourly.temperature_2m.push(1);j.hourly.precipitation_probability.push(1);j.hourly.weather_code.push(3);j.hourly.is_day.push(+(k%24>8&&k%24<16));if(c)j.hourly.cloud_cover.push(k%24>8&&k%24<16?c[k/24|0]:50)}
+      return outlook(view(j,t0+36e3),j).t}""", [x, p, c])
+    V = [7,8,6,7,7,4,4,7,0,-1,2,3,8,7,5]; VP = [63,100,18,8,56,48,18,34,25,16,24,29,27,25,24]  # Vlašim 27. 12. 2026 ze screenshotu
+    print(OL(V, VP)); assert OL(V, VP).startswith("Od zítřka") or "4. 1." in OL(V, VP) or "Od úterý" in OL(V, VP), OL(V, VP)
+    F = [5] * 14; assert OL(F) == "Příštích 7 dní bez velké změny" == OL([5,5,12,5,5,4,6,5,5,5,5,5,5,5])
+    assert OL([2,2,2,2,9,10,10,9,9,9,9,9,9,9]) == "Od čtvrtka oteplení na 10°" and OL([8,1,0,1,0,1,1,1,1,1,1,1,1,1]) == "Od zítřka ochlazení na 1°" and OL([5]*8+[-3]*6) == "Asi od 4. 1. ochlazení na −3°", (OL([2,2,2,2,9,10,10,9,9,9,9,9,9,9]), OL([5]*8+[-3]*6))
+    assert OL(F, None, [90]*3+[10]*11) == "Od středy víc slunce" and OL(F, None, [10]*3+[95]*11) == "Od středy víc mraků" and OL(F, [5]*5+[80]*9) == "Od pátku víc srážek" and OL([1]*14, [5]*5+[80]*9) == "Od pátku víc sněhu" and OL(F, [90]*2+[5]*12) == "Od úterý sušší dny"
+    assert OL([1]*3+[8]*11, None, [90]*3+[10]*11) == "Od středy oteplení na 8°, víc slunce" and OL([5,6,7]) == "Příštích 7 dní bez velké změny"
+    g.evaluate("go('home')"); assert g.locator(".days>.out").count() == 1; print(T(".out")); g.evaluate("scrollTo(0,300)"); shot("9a-vyhled")
+    for w in (320, 390): g.set_viewport_size({"width": w, "height": 844}); assert g.evaluate("document.documentElement.scrollWidth<=innerWidth"), w
     # lupa: hledání při psaní, náhled bez uložení, hvězdička přidá a odebere
     g.evaluate("go('home')"); PL = lambda: g.evaluate("S.places.map(p=>p.name).join()"); pl0, cur0, w0 = PL(), g.evaluate("P().name"), LAST()
     bx = [g.locator(q).bounding_box()["x"] for q in ("[aria-label='Další místo']" if g.locator(".pl").count() else ".place", "[aria-label='Hledat místo']", "[aria-label='Nastavení']")]; assert bx == sorted(bx); shot("91-lupa")
