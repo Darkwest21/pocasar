@@ -10,7 +10,7 @@ def fc(off=3600):
     return {"utc_offset_seconds": off, "timezone": "Europe/Prague",
       "current": {"time": NOW - 300, "temperature_2m": -0.4, "apparent_temperature": -4.6, "weather_code": 2, "is_day": 0},
       "hourly": {"time": [MID + k*3600 for k in range(n)], "temperature_2m": [round(3*math.sin(k/4), 1) for k in range(n)],
-                 "precipitation_probability": [k % 101 for k in range(n)], "weather_code": [[0,2,3,45,61,73,95][k % 7] for k in range(n)], "is_day": [int(8 <= k % 24 < 16) for k in range(n)], "wind_gusts_10m": [k + 0.4 for k in range(n)]},
+                 "precipitation_probability": [k % 101 for k in range(n)], "precipitation": [[0, .04, .2, 1.25, 12.4][k % 5] for k in range(n)], "weather_code": [[0,2,3,45,61,73,95][k % 7] for k in range(n)], "is_day": [int(8 <= k % 24 < 16) for k in range(n)], "wind_gusts_10m": [k + 0.4 for k in range(n)]},
       "daily": {"time": [MID + k*86400 for k in range(7)], "weather_code": [61,3,0,0,2,73,45], "temperature_2m_max": [4,3,2,1,3,-10,0], "temperature_2m_min": [0,-1,-4,-5,-12,-15,-3], "precipitation_probability_max": [70,30,5,0,100,None,20]}}
 def multi(u):
     """Odpověď pro více zdrojů: každý model posune hodnoty, ICON končí po 3 dnech."""
@@ -87,7 +87,7 @@ with sync_playwright() as p:
     assert T(".t") == "0°", T(".t"); assert "Pocitově −5°" in T(); assert "Polojasno" in T() and "Nárazy 23 km/h" in T()
     # 22:30 -> za hodinu 23:30 -> hodina 23–24 -> hodnota s časem 24:00 = index 24
     assert T(".rain b").replace("\u00a0", " ") == "24 %", T(".rain b")
-    assert T(".hrs div >> nth=0").split()[0] == "Teď" and T(".hrs div >> nth=1").split()[0] == "23:00" and T(".hrs div >> nth=1").split()[-2:] == ["24", "%"] and T(".hrs div >> nth=2").split()[0] == "Úterý" and g.locator(".hrs div").count() == 2 + 6 * 24
+    assert T(".hrs div >> nth=0").split()[0] == "Teď" and T(".hrs div >> nth=1").split()[0] == "23:00" and T(".hrs div >> nth=1").split()[-4:] == ["24", "%", "12", "mm"] and T(".hrs div >> nth=2").split()[0] == "Úterý" and g.locator(".hrs div").count() == 2 + 6 * 24
     d = " ".join(T(".days").split()); assert d.startswith("Dnes 21. 12.") and "Út 22. 12." in d and "Po " not in d and "Ne 27. 12." in d and "–" in d, d
     # "Teď" ukazuje totéž co velká teplota nahoře
     assert T(".hrs div >> nth=0 >> b") == T(".t") and g.get_attribute(".hrs div >> nth=0 >> use", "href") == "#i-partn"
@@ -161,6 +161,13 @@ with sync_playwright() as p:
     g.evaluate("window.OLD=document.querySelector('.pl');redraw()"); assert g.evaluate("OLD.isConnected"); g.mouse.up(); assert SEL() != q0 and g.evaluate("!held"); g.click("[aria-label='Předchozí místo']")
     assert g.evaluate("(()=>{draw();let n=0;const o=Intl.DateTimeFormat;Intl.DateTimeFormat=function(...a){n++;return new o(...a)};draw();Intl.DateTimeFormat=o;return n})()") == 0
     g.evaluate("delPlace(S.places.findIndex(p=>p.name==='T'))")
+    # množství: hodina bere hodnotu z k+1, nula a setiny se neukazují, starší data bez množství nevadí
+    PR = fc()["hourly"]["precipitation"]; DS = [f"{round(sum(PR[d*24+1:d*24+25]))} mm" for d in range(7)]
+    HM = lambda: [t.replace("\u00a0", " ") for t in g.evaluate("[...document.querySelectorAll('.hrs .mm')].slice(0,5).map(e=>e.textContent)")]
+    g.evaluate("go('home')"); assert HM() == ["1,3 mm", "12 mm", "", "", "0,2 mm"], HM(); assert g.evaluate("[...document.querySelectorAll('.days .mm')].map(e=>e.textContent.replace('\\u00a0',' ')).join('|')") == "|".join(DS), DS
+    assert g.evaluate("(()=>{const b=blend({hourly:{time:[0],precipitation_best_match:[9],precipitation_a:[1],precipitation_b:[2]},daily:{time:[0]}},['a','b']);return[b.hourly.precipitation[0]].join()})()") == "1.5"
+    assert g.evaluate("(()=>{const j=JSON.parse(JSON.stringify(C(P()).data));delete j.hourly.precipitation;const v=view(j,Date.now()/1000);return v.hours.every(h=>h.mm==='')&&v.days.every(d=>d.mm==='')})()"); assert "precipitation," in st["url"]; assert g.evaluate("[mmT(0,49),mmT(0,50),mmT(.04,90),mmT(.05,0),mmT(9.96,0),mmT(null,99)].join('|').replaceAll('\\u00a0',' ')") == "|0 mm|0 mm|0,1 mm|10 mm|"
+    assert g.evaluate("Math.max(...[...document.querySelectorAll('.days button')].map(b=>b.offsetHeight))") <= 46; shot("94-mm")
     # lupa: hledání při psaní, náhled bez uložení, hvězdička přidá a odebere
     g.evaluate("go('home')"); PL = lambda: g.evaluate("S.places.map(p=>p.name).join()"); pl0, cur0, w0 = PL(), g.evaluate("P().name"), LAST()
     bx = [g.locator(q).bounding_box()["x"] for q in ("[aria-label='Další místo']" if g.locator(".pl").count() else ".place", "[aria-label='Hledat místo']", "[aria-label='Nastavení']")]; assert bx == sorted(bx); shot("91-lupa")
