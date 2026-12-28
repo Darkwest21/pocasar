@@ -74,7 +74,8 @@ with sync_playwright() as p:
         if "api.github.com" in u: return route.fulfill(status=st["gh"], json={"tag_name": st["tag"], "assets": [{"name": "pocasar.apk", "size": 2200000, "browser_download_url": "https://github.com/Darkwest21/pocasar/releases/download/apk-4/pocasar.apk"}]}, headers=H)
         return route.continue_()
     x.route(re.compile("^https:"), r)
-    x.route(re.compile("^http://app/"), lambda q: q.fulfill(path=ROOT / q.request.url.split("/")[-1]))
+    # výpočty oblohy se pustí až ve svém oddílu; do té doby se ověřuje, že appka běží i bez nich
+    x.route(re.compile("^http://app/"), lambda q: q.fulfill(status=404) if "astronomy" in q.request.url and not st.get("sky") else q.fulfill(path=ROOT / q.request.url.split("/")[-1]))
     x.add_init_script(BR)
     g = x.new_page(); errs = []
     g.on("pageerror", lambda e: errs.append(str(e) + (e.stack or "")[:900]))
@@ -170,7 +171,7 @@ with sync_playwright() as p:
     assert g.evaluate("(()=>{const j=JSON.parse(JSON.stringify(C(P()).data));delete j.hourly.precipitation;const v=view(j,Date.now()/1000);return v.hours.every(h=>h.mm==='')&&v.days.every(d=>d.mm==='')})()"); assert "precipitation," in st["url"]; assert g.evaluate("[mmT(0,49),mmT(0,50),mmT(.04,90),mmT(.05,0),mmT(9.96,0),mmT(null,99)].join('|').replaceAll('\\u00a0',' ')") == "|0 mm|0 mm|0,1 mm|10 mm|"
     assert g.evaluate("Math.max(...[...document.querySelectorAll('.days button')].map(b=>b.offsetHeight))") <= 46; shot("94-mm")
     # obloha: Měsíc, zatmění, roje a polární záře; čísla nezávisle ověřená (NASA, astro.cz, eclipseando.com)
-    g.wait_for_function("window.Astronomy"); g.evaluate("go('home')"); N = lambda t: t.replace("\u00a0", " ")
+    st["sky"] = True; assert g.locator(".skl,.sun").count() == 0; g.add_script_tag(url="http://app/astronomy.js"); g.wait_for_function("window.Astronomy"); g.evaluate("skyPush();go('home')"); N = lambda t: t.replace("\u00a0", " ")
     o = g.evaluate("""()=>{const p={lat:49.71,lon:14.9,name:'V'},w=Date.now,at=(s,f)=>{const t=Date.parse(s);Date.now=()=>t;try{return f()}finally{Date.now=w}};
       return{e:at('2026-12-28T17:15:00Z',()=>skyEv(p).map(e=>e.d+' '+e.ti+' | '+e.tx)),m:at('2026-12-28T17:15:00Z',()=>{const m=moonOf(p);return[Math.round(m.f*100),m.wax,m.qt,tDay(m.full),m.sup,tHM(m.rise),tHM(m.set)]}),q:at('2027-01-22T10:00:00Z',()=>[moonOf(p).qt,skyLine(p)]),
        l:['2027-07-27T10:00Z','2027-08-01T10:00Z','2027-08-02T06:00Z','2027-08-12T18:00Z','2026-12-28T17:15Z','2027-01-07T12:00Z','2028-12-31T10:00Z'].map(s=>at(s,()=>skyLine(p).replace(/<[^>]+>/g,''))),need:[kpNeed(p),kpNeed({lat:69.6,lon:18.9}),kpNeed({lat:-10,lon:0})],od:at('2026-12-28T17:15:00Z',()=>skyEv({lat:46.48,lon:30.73}).length),
@@ -189,6 +190,27 @@ with sync_playwright() as p:
     for w in (320, 390): g.set_viewport_size({"width": w, "height": 844}); g.evaluate("draw()"); assert g.evaluate("document.documentElement.scrollWidth<=innerWidth&&document.querySelector('.skl').getBoundingClientRect().right<=document.querySelector('.hero>svg').getBoundingClientRect().left+2"), w
     st["kp"] = -1; g.evaluate("KP.at=0;KP.try=0;kpLoad()"); g.wait_for_function("!document.querySelector('.skl.sig')")
     assert g.evaluate("(()=>{const a=window.Astronomy;window.Astronomy=undefined;draw();const h=!!document.querySelector('.t')&&!document.querySelector('.skl');go('sky');const t=$('#app').innerText.includes('nenačetly');window.Astronomy=a;go('home');return h&&t})()")
+    # Slunce: časy proti nezávislému výpočtu (NOAA vzorec), místo v hodinách, posouvání dnů i se vloženými políčky
+    import math
+    def noaa(d, lat, lon, up):
+        n = (d - dt.date(2000, 1, 1)).days + .5 + .0008 - lon/360; rad = math.radians; t = n
+        for _ in range(3):
+            M = (357.5291 + .98560028*t) % 360; C = 1.9148*math.sin(rad(M)) + .02*math.sin(rad(2*M)) + .0003*math.sin(rad(3*M)); lam = (M + C + 180 + 102.9372) % 360
+            tr = n - .5 + .0053*math.sin(rad(M)) - .0069*math.sin(rad(2*lam)); dec = math.asin(math.sin(rad(lam))*math.sin(rad(23.4397)))
+            w = math.degrees(math.acos((math.sin(rad(-.833)) - math.sin(rad(lat))*math.sin(dec))/(math.cos(rad(lat))*math.cos(dec)))); t = tr + (-w if up else w)/360
+        return (t + .5) * 86400 + 946684800 - 86400*.5 + 43200
+    for d in (dt.date(2026, 12, 29), dt.date(2027, 3, 28), dt.date(2027, 6, 21), dt.date(2027, 10, 31)):
+        R, W = g.evaluate("d=>{const x=sunDay({lat:49.71,lon:14.9},d);return[x.R/1000,x.W/1000]}", d.isoformat())
+        assert abs(R - noaa(d, 49.71, 14.9, 1)) < 150 and abs(W - noaa(d, 49.71, 14.9, 0)) < 150, (d, R - noaa(d, 49.71, 14.9, 1), W - noaa(d, 49.71, 14.9, 0))
+    assert g.evaluate("(()=>{const x=sunDay({lat:49.71,lon:14.9},'2026-12-29');return[x.R,x.W,x.a,x.b].map(t=>tHM(t,'Europe/Prague')).join()})()") == "7:57,16:07,7:19,16:45"
+    assert g.evaluate("(()=>{const a=sunDay({lat:78.2,lon:15.6},'2026-12-21'),b=sunDay({lat:78.2,lon:15.6},'2027-06-21');return !a.R&&!a.W&&!a.up&&!b.R&&!b.W&&b.up&&sunCard({lat:78.2,lon:15.6}).includes('Dnes nevyjde')})()")
+    SU = g.evaluate("[...document.querySelectorAll('.hrs .sun')].map(e=>[e.previousElementSibling.firstElementChild.textContent,e.firstElementChild.textContent,e.querySelector('b').textContent,e.dataset.d])"); assert SU[0][1:3] == [SU[0][1], "východ"] and SU[0][3] == "2026-12-22" and SU[1][2] == "západ" and len(SU) == 12, SU
+    assert all(int(a[:2]) == int(b.split(":")[0]) for a, b, *_ in SU if a[0].isdigit()), SU; print(SU[:2])
+    bad = g.evaluate("(()=>{const y=document.querySelector('.hrs'),w=y.firstElementChild.offsetWidth,o=[];if([...y.children].some(e=>e.offsetWidth!==w))o.push('šířka');for(let i=0;(i+7)*w<y.scrollWidth;i++){y.scrollLeft=i*w;onHrs(y);const d=y.children[i].dataset.d;if((dsel||y.firstElementChild.dataset.d)!==d)o.push(i)}dsel='';draw();return o})()"); assert not bad, bad[:5]
+    g.evaluate("(()=>{const d=view(C(P()).data,Date.now()/1000).days[1].d;pick(d)})()"); g.wait_for_timeout(700); shot("98-slunce"); g.evaluate("dsel='';go('sky')"); assert "vyjde za" in T() or "zapadlo" in T(); shot("99-obloha")
+    assert g.evaluate("(()=>{const w=Date.now,t=Date.parse('2026-12-29T12:20:30Z');Date.now=()=>t;try{return sunCard({lat:49.71,lon:14.9})}finally{Date.now=w}})()").count("světlo ještě 2 h 47 min") == 1 and g.evaluate("[hmL(59),hmL(60),hmL(0),hmL(125)].join('|')") == "59 min|1 h|0 min|2 h 5 min"
+    for w in (320, 390): g.set_viewport_size({"width": w, "height": 844}); assert g.evaluate("document.documentElement.scrollWidth<=innerWidth"), w
+    g.evaluate("go('home')")
     # lupa: hledání při psaní, náhled bez uložení, hvězdička přidá a odebere
     g.evaluate("go('home')"); PL = lambda: g.evaluate("S.places.map(p=>p.name).join()"); pl0, cur0, w0 = PL(), g.evaluate("P().name"), LAST()
     bx = [g.locator(q).bounding_box()["x"] for q in ("[aria-label='Další místo']" if g.locator(".pl").count() else ".place", "[aria-label='Hledat místo']", "[aria-label='Nastavení']")]; assert bx == sorted(bx); shot("91-lupa")
@@ -286,7 +308,7 @@ with sync_playwright() as p:
     # 14 dní dopředu
     assert "forecast_days=15" in st["url"]; g.evaluate("go('home')")
     n15 = g.evaluate("""(()=>{const j=JSON.parse(JSON.stringify(C(P()).data)),h=j.hourly,d=j.daily;const t0=h.time[0],D=d.time[0];for(const n in h)h[n]=Array.from({length:360},(_,k)=>n==='time'?t0+k*3600:h[n][k%160]);for(const n in d)d[n]=Array.from({length:15},(_,k)=>n==='time'?D+k*86400:d[n][k%5]);
-      S.cache[key(P())]={data:j,at:Date.now()};go('home');return[document.querySelectorAll('.days button').length,document.querySelectorAll('.hrs>div').length,document.querySelectorAll('.days button')[14].textContent,scrollTo(0,1200)]})()""")
+      S.cache[key(P())]={data:j,at:Date.now()};go('home');return[document.querySelectorAll('.days button').length,document.querySelectorAll('.hrs>div:not(.sun)').length,document.querySelectorAll('.days button')[14].textContent,scrollTo(0,1200)]})()""")
     assert n15[0] == 15 and n15[1] == 360 - 22 and n15[2].startswith("Po 4. 1."), n15; shot("62-14dni"); g.evaluate("go('set')")
     # srážky teď podle radaru: má přednost před modelem, starý snímek a chyba se neberou
     g.evaluate("go('src')"); g.click("text=Porovnat přesnost"); assert g.locator("[data-a=ctab][data-v=a]").get_attribute("aria-pressed") == "true"; g.evaluate("CM.tab='f';go('home')")
