@@ -76,14 +76,14 @@ with sync_playwright() as p:
     x.route(re.compile("^http://app/"), lambda q: q.fulfill(path=ROOT / q.request.url.split("/")[-1]))
     x.add_init_script(BR)
     g = x.new_page(); errs = []
-    g.on("pageerror", lambda e: errs.append(str(e)))
+    g.on("pageerror", lambda e: errs.append(str(e) + (e.stack or "")[:900]))
     g.clock.install(time=NOW); 
     def shot(n):
         if OUT: g.screenshot(path=OUT / f"{n}.png")
     T = lambda s="#app": g.inner_text(s)
     g.goto("http://app/index.html"); assert "Kde chceš počasí" in T(); shot("0-start")
     # ručně zadané město
-    g.fill("#q", "zlin"); g.click("text=Hledat"); g.click("text=Zlínský kraj"); g.wait_for_selector(".t")
+    g.fill("#q", "zlin"); g.press("#q", "Enter"); g.click("text=Zlínský kraj"); g.wait_for_selector(".t")
     assert T(".t") == "0°", T(".t"); assert "Pocitově −5°" in T(); assert "Polojasno" in T() and "Nárazy 23 km/h" in T()
     # 22:30 -> za hodinu 23:30 -> hodina 23–24 -> hodnota s časem 24:00 = index 24
     assert T(".rain b").replace("\u00a0", " ") == "24 %", T(".rain b")
@@ -134,7 +134,7 @@ with sync_playwright() as p:
     for _ in range(15): g.click(".foot")
     # šipky míst: dost velké a klepnutí je vidět
     for lab in ("Předchozí místo", "Další místo"):
-        bb = g.locator(f"[aria-label='{lab}']").bounding_box(); assert bb["width"] >= 64 and bb["height"] >= 56, bb
+        bb = g.locator(f"[aria-label='{lab}']").bounding_box(); assert bb["width"] >= 56 and bb["height"] >= 56, bb
     a = SEL(); g.click("[aria-label='Další místo']"); assert SEL() != a and g.locator(".hit").count() == 1 and g.locator(".hero.inR").count() == 1 and g.evaluate("CALLS.some(c=>c[0]==='tap')")
     g.clock.run_for(400); assert g.locator(".hit").count() == 0; shot("40-arrows"); g.click("[aria-label='Předchozí místo']"); assert SEL() == a and g.locator(".hero.inL").count() == 1
     assert st["n"] == 2 and "znovu za" in T(".foot"), st
@@ -161,6 +161,26 @@ with sync_playwright() as p:
     g.evaluate("window.OLD=document.querySelector('.pl');redraw()"); assert g.evaluate("OLD.isConnected"); g.mouse.up(); assert SEL() != q0 and g.evaluate("!held"); g.click("[aria-label='Předchozí místo']")
     assert g.evaluate("(()=>{draw();let n=0;const o=Intl.DateTimeFormat;Intl.DateTimeFormat=function(...a){n++;return new o(...a)};draw();Intl.DateTimeFormat=o;return n})()") == 0
     g.evaluate("delPlace(S.places.findIndex(p=>p.name==='T'))")
+    # lupa: hledání při psaní, náhled bez uložení, hvězdička přidá a odebere
+    g.evaluate("go('home')"); PL = lambda: g.evaluate("S.places.map(p=>p.name).join()"); pl0, cur0, w0 = PL(), g.evaluate("P().name"), LAST()
+    bx = [g.locator(q).bounding_box()["x"] for q in ("[aria-label='Další místo']" if g.locator(".pl").count() else ".place", "[aria-label='Hledat místo']", "[aria-label='Nastavení']")]; assert bx == sorted(bx); shot("91-lupa")
+    g.click("[aria-label='Hledat místo']"); assert g.evaluate("document.activeElement.id") == "q"
+    g.keyboard.type("zl"); g.clock.run_for(500); g.wait_for_selector("#fr .nm"); assert g.evaluate("document.activeElement.id") == "q" and g.input_value("#q") == "zl"
+    st_ = g.locator("#fr [data-a=fav]").first; assert st_.bounding_box()["x"] > g.locator("#fr .nm").first.bounding_box()["x"] + 150; shot("92-hledani")
+    g.evaluate("found=[{name:'Tábor',latitude:49.41,longitude:14.66,admin1:'Jihočeský kraj',country:'Česko'},{name:'Písek',latitude:49.31,longitude:14.15,country:'Česko'}];fm='';frUp()")
+    n = st["n"]; g.click("#fr .nm >> text=Tábor"); g.wait_for_timeout(100); g.clock.run_for(100); g.wait_for_selector(".t"); assert st["n"] == n + 1 and T(".pvn h1") == "Tábor" and PL() == pl0 and LAST() == w0; shot("93-nahled")
+    assert g.locator(".chg").count() == 0 and "Tábor" not in g.evaluate("localStorage.pocasar"); g.click(".days button >> nth=2"); assert g.evaluate("!!dsel")
+    g.click(".rain"); assert "Radar" in T(".bar"); g.evaluate("pocBack()"); assert T(".pvn h1") == "Tábor"; g.evaluate("for(let i=CALLS.length;i--;)if(CALLS[i][0]==='radar')CALLS.splice(i,1);R.busy=false;R.at=0;R.try=0")
+    g.click(".pvn + [data-a=fav]"); assert PL() == pl0 + ",Tábor" and g.get_attribute(".pvn + [data-a=fav]", "aria-pressed") == "true" and g.locator(".chg").count() == 1 and st["n"] == n + 1
+    g.click(".pvn + [data-a=fav]"); assert PL() == pl0 and g.locator(".t").count() == 1; g.click(".pvn + [data-a=fav]")
+    g.evaluate("dsel='';pocBack()"); assert g.input_value("#q") == "zl" and g.locator("#fr [aria-pressed=true]").count() == 1
+    g.click("#fr [data-a=fav] >> nth=1"); g.wait_for_timeout(100); assert PL() == pl0 + ",Tábor,Písek" and LAST() == w0; g.click("#fr [data-a=fav] >> nth=0"); g.click("#fr [data-a=fav] >> nth=1"); assert PL() == pl0
+    # opuštěný náhled po sobě nic nenechá a pozdní odpověď nepřepíše novější hledání
+    g.click("#fr .nm >> text=Písek"); g.evaluate("go('set')"); assert g.evaluate("pv===null&&Object.keys(S.cache).length===S.places.length") and g.evaluate("P().name") == cur0
+    g.evaluate("go('find')"); assert g.input_value("#q") == "" and g.locator("#fr .nm").count() == 0; g.press("#q", "Enter"); assert "aspoň dvě" in T("#fr")
+    g.evaluate("""(async()=>{const o=getj;let w=[];getj=u=>new Promise(f=>w.push(f));const a=srch('stary'),b=srch('novy');w[1]({results:[{name:'Nový',latitude:1,longitude:1}]});await b;w[0]({results:[{name:'Starý',latitude:2,longitude:2}]});await a;
+      const c=srch('vlasim');w[2]({results:[{name:'Vlašim',latitude:49.7,longitude:14.9,feature_code:'PPL'},{name:'Vlasim',latitude:49.73,longitude:14.88,feature_code:'AIRF'}]});window.R1=$('#fr').innerText;await c;getj=o})()"""); assert g.locator("#fr .nm").count() == 1 and "Vlašim" in T("#fr")
+    for w in (320, 390): g.set_viewport_size({"width": w, "height": 844}); g.evaluate("go('home')"); assert g.evaluate("document.documentElement.scrollWidth<=innerWidth"), w
     # přetažení míst myší i klávesnicí; hvězdička a vybrané místo drží
     g.evaluate("(()=>{addPlace(41,10,'M1',false);addPlace(42,10,'M2',false);go('place')})()"); NM = lambda: g.locator(".nm b").all_inner_texts()
     assert NM() == ["Praha", "M1", "M2"]; star = g.evaluate("S.places[S.main].name"); cur0 = g.evaluate("P().name")
@@ -185,7 +205,7 @@ with sync_playwright() as p:
     assert g.evaluate("CALLS.filter(c=>c[0]==='rainAt').pop()[1]") == 1
     # text nejde označit, v políčkách ano
     assert g.evaluate("getComputedStyle(document.querySelector('h1')).userSelect") == "none"
-    g.evaluate("go('place')"); assert g.evaluate("getComputedStyle(document.querySelector('#q')).userSelect") == "text"; g.evaluate("go('set')")
+    g.evaluate("go('find')"); assert g.evaluate("getComputedStyle(document.querySelector('#q')).userSelect") == "text"; g.evaluate("go('set')")
     g.click("text=Světlý"); assert g.evaluate("document.documentElement.dataset.t") == "light"; shot("3-set-light")
     g.click("text=Přidat na plochu"); shot("4-widget"); g.click("text=Malý 2×2"); g.click("button:text-is('Průhledné')")
     assert g.evaluate("CALLS.some(c=>c[0]==='addWidget'&&c[1]==='small')&&CALLS.some(c=>c[0]==='widgetLook'&&c[2]===40)")
@@ -324,7 +344,7 @@ with sync_playwright() as p:
         assert g.evaluate("[...document.querySelectorAll('.days button')].every(b=>{const r=document.createRange();r.selectNodeContents(b.querySelector('.dt').lastChild);return r.getBoundingClientRect().right<=b.querySelector('svg').getBoundingClientRect().left})"), w
         g.set_viewport_size({"width": w, "height": 740}); assert g.evaluate("document.documentElement.scrollWidth<=innerWidth"), w
     # přechod z verze 1.0: jedno místo se nesmí ztratit
-    y = x.new_page(); y.on("pageerror", lambda e: errs.append(str(e))); y.clock.install(time=NOW)
+    y = x.new_page(); y.on("pageerror", lambda e: errs.append(str(e) + (e.stack or "")[:900])); y.clock.install(time=NOW)
     y.add_init_script("localStorage.setItem('pocasar',JSON.stringify(%s))" % json.dumps({"place": {"lat": 49.22, "lon": 17.66, "name": "Zlín"}, "gps": False, "data": fc(), "at": NOW * 1000 - 60000, "theme": "light", "nAsk": 1, "updAuto": 0}))
     n = st["n"]; y.goto("http://app/index.html"); y.wait_for_selector(".t"); assert "Zlín" in y.inner_text(".place") and st["n"] == n
     assert "Nové ve verzi" not in y.inner_text("#app") and y.evaluate("document.documentElement.dataset.t") == "light"
