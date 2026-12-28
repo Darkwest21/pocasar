@@ -144,13 +144,17 @@ class MainActivity : Activity() {
 
         /* ranní upozornění: co hlídat, čas v minutách od půlnoci, hranice srážek v % a nárazů větru v km/h */
         @JavascriptInterface
-        fun alerts(rain: Boolean, frost: Boolean, wind: Boolean, at: Int, pct: Int, gust: Int) {
+        fun alerts(rain: Boolean, frost: Boolean, wind: Boolean, at: Int, pct: Int, gust: Int, sky: Boolean) {
             val c = applicationContext
             val p = Weather.prefs(c)
-            val same = p.getBoolean("nRain", false) == rain && p.getBoolean("nFrost", false) == frost && p.getBoolean("nWind", false) == wind && p.getInt("nAt", -1) == at
-            p.edit().putBoolean("nRain", rain).putBoolean("nFrost", frost).putBoolean("nWind", wind).putInt("nGust", gust).putInt("nAt", at.coerceIn(0, 1439)).putInt("nPct", pct).commit()
+            val same = p.getBoolean("nRain", false) == rain && p.getBoolean("nFrost", false) == frost && p.getBoolean("nWind", false) == wind && p.getInt("nAt", -1) == at && p.getBoolean("nSky", false) == sky
+            p.edit().putBoolean("nRain", rain).putBoolean("nFrost", frost).putBoolean("nWind", wind).putBoolean("nSky", sky).putInt("nGust", gust).putInt("nAt", at.coerceIn(0, 1439)).putInt("nPct", pct).commit()
             Alerts.schedule(c, !same)
         }
+
+        /* zatmění u hlavního místa a síla potřebná pro polární záři, spočítané v appce */
+        @JavascriptInterface
+        fun sky(json: String) { if (json.length < 20_000) Weather.prefs(applicationContext).edit().putString("sky", json).apply() }
 
         @JavascriptInterface
         fun notifOk(): Boolean = getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() ?: false

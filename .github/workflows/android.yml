@@ -2,7 +2,7 @@ name: Počasář APK
 on:
   push:
     branches: [main]
-    paths: ['android/**', '.github/workflows/android.yml', 'index.html', '*.woff2']
+    paths: ['android/**', '.github/workflows/android.yml', 'index.html', 'astronomy.js', '*.woff2']
   workflow_dispatch:
 permissions:
   contents: write
@@ -28,7 +28,7 @@ jobs:
       - name: Web do APK
         run: |
           mkdir -p android/app/src/main/assets/www
-          cp index.html figtree.woff2 figtree-ext.woff2 FIGTREE-LICENSE.txt android/app/src/main/assets/www/
+          cp index.html astronomy.js figtree.woff2 figtree-ext.woff2 FIGTREE-LICENSE.txt android/app/src/main/assets/www/
       - name: Podpisový klíč ze secrets
         env:
           KLIC: ${{ secrets.KLIC }}

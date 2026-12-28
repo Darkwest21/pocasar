@@ -23,7 +23,7 @@ object Weather {
 
     fun url(lat: String, lon: String, src: String) = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
         "&current=temperature_2m,apparent_temperature,weather_code,is_day" +
-        "&hourly=temperature_2m,precipitation_probability,weather_code,is_day,wind_gusts_10m" +
+        "&hourly=temperature_2m,precipitation_probability,weather_code,is_day,wind_gusts_10m,cloud_cover" +
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
         "&timezone=auto&timeformat=unixtime&forecast_days=15" +
         (if (src.isEmpty()) "" else "&models=best_match,$src")
@@ -63,7 +63,7 @@ object Weather {
         }
         return JSONObject().put("utc_offset_seconds", j.optLong("utc_offset_seconds", 0L)).put("timezone", j.getString("timezone"))
             .put("current", j.getJSONObject("current"))
-            .put("hourly", mix("hourly", listOf("temperature_2m", "precipitation_probability", "weather_code", "is_day", "wind_gusts_10m")))
+            .put("hourly", mix("hourly", listOf("temperature_2m", "precipitation_probability", "weather_code", "is_day", "wind_gusts_10m", "cloud_cover")))
             .put("daily", mix("daily", listOf("weather_code", "temperature_2m_max", "temperature_2m_min", "precipitation_probability_max")))
             .toString()
     }

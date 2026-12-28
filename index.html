@@ -7,8 +7,8 @@
 <style>
 @font-face{font-family:Figtree;src:url(figtree-ext.woff2) format("woff2");font-weight:300 900;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+20A0-20AB}
 @font-face{font-family:Figtree;src:url(figtree.woff2) format("woff2");font-weight:300 900;unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2212}
-:root{--bg:#171c19;--sf:#222925;--ink:#dfe6dd;--mu:#98a69b;--ac:#8fc4a6;--on:#10231a;--ln:#33403a;--hl:#35483d;--mk:#ebc063;--i-sun:#ebc063;--i-moon:#ebc063;--i-cloud:#f3eee4;--i-fog:#98a69b;--i-rain:#8fc4a6;--i-bg:#171c19;color-scheme:dark}
-:root[data-t=light]{--bg:#dfe4dc;--sf:#eef1ea;--ink:#1d2a22;--mu:#4d5b51;--ac:#35624f;--on:#fff;--ln:#c5cdc1;--hl:#cfdbd2;--mk:#7a5200;--i-sun:#d99a1e;--i-moon:#b97f12;--i-cloud:#7d8c82;--i-fog:#7d8c82;--i-rain:#35624f;--i-bg:#eef1ea;color-scheme:light}
+:root{--bg:#171c19;--sf:#222925;--ink:#dfe6dd;--mu:#98a69b;--ac:#8fc4a6;--on:#10231a;--ln:#33403a;--hl:#35483d;--mk:#ebc063;--i-sun:#ebc063;--i-moon:#ebc063;--mo:#f3eee4;--i-cloud:#f3eee4;--i-fog:#98a69b;--i-rain:#8fc4a6;--i-bg:#171c19;color-scheme:dark}
+:root[data-t=light]{--bg:#dfe4dc;--sf:#eef1ea;--ink:#1d2a22;--mu:#4d5b51;--ac:#35624f;--on:#fff;--ln:#c5cdc1;--hl:#cfdbd2;--mk:#7a5200;--i-sun:#d99a1e;--i-moon:#b97f12;--mo:#d9a53a;--i-cloud:#7d8c82;--i-fog:#7d8c82;--i-rain:#35624f;--i-bg:#eef1ea;color-scheme:light}
 *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea{-webkit-user-select:text;user-select:text}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
@@ -21,7 +21,7 @@ button,input{font:inherit;color:inherit}button{border:0;background:none;padding:
 .pvn{flex:1;min-width:0}.pvn h1{font-size:20px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#q{width:100%}.place{flex:1;min-height:44px;font-size:20px;font-weight:600;display:flex;align-items:center;gap:8px;min-width:0;text-align:left}
 .place span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.place svg{flex:none}
 .sq{width:44px;height:44px;border-radius:14px;background:var(--sf);display:grid;place-items:center;flex:none}
-.hero{display:flex;justify-content:space-between;align-items:center}
+.hero{display:flex;justify-content:space-between;align-items:center}.hero>div{flex:1;min-width:0}.hero>svg{flex:none}.skl{display:flex;align-items:center;gap:7px;min-height:40px;margin-bottom:-8px;font-size:15px;text-align:left;color:var(--mu)}.skl.sig{color:var(--mk);font-weight:600}.kp{display:flex;gap:4px;margin:10px 0 6px}.kp i{flex:1;height:8px;border-radius:4px;background:var(--ln)}.kp .on{background:var(--ac)}.ev{display:flex;gap:12px;padding:12px 0}.ev time{flex:none;width:58px;font-size:15px;font-weight:600;color:var(--ac);line-height:1.35}.ev.big time{color:var(--mk)}.ev b{font-weight:600}
 .t{font-size:clamp(92px,30vw,118px);line-height:.95;font-weight:600;letter-spacing:-5px;margin:0 0 8px -5px}
 .cd{font-size:18px;font-weight:600}.mu{color:var(--mu)}.s{font-size:14px;line-height:1.4}
 .hero svg{width:min(38vw,150px);height:min(38vw,150px)}
@@ -80,7 +80,8 @@ textarea{width:100%;height:46vh;border-radius:16px;border:1.5px solid var(--ln);
 <script>
 "use strict";
 const APP=window.PocasarApp||null,GH="Darkwest21/pocasar";
-const CHLOG=[["20","28. 12. 2026",["Pod procenty je drobně i množství srážek v mm, po hodinách i za celý den"]],
+const CHLOG=[["21","28. 12. 2026",["Fáze Měsíce na úvodu, po klepnutí nová stránka Obloha","Zatmění Slunce a Měsíce viditelná z tvého místa, superúplňky a padající hvězdy","Šance na polární záři a jestli bude jasno","Upozornění na zatmění a polární záři, jde vypnout"]],
+["20","28. 12. 2026",["Pod procenty je drobně i množství srážek v mm, po hodinách i za celý den"]],
 ["19","28. 12. 2026",["Lupa na úvodu: hledá místo už při psaní","Předpověď si prohlédneš i bez přidání, hvězdička vpravo místo přidá k oblíbeným","Místo pro widget a ranní upozornění teď v Místech značí domeček"]],
 ["18","27. 12. 2026",["Data a procenta v přehledu dnů jsou zarovnaná pod sebou"]],
 ["17","27. 12. 2026",["Datum je v přehledu u všech dnů, i u tohoto týdne"]],
@@ -102,7 +103,7 @@ const CHLOG=[["20","28. 12. 2026",["Pod procenty je drobně i množství sráže
 ["1","21. 12. 2026",["První verze: počasí teď, srážky za hodinu, 48 hodin a 6 dní dopředu","Tři widgety na plochu: 4×2, 2×2 a 4×1","Ranní upozornění na srážky, mráz a náledí","Místo podle polohy nebo ručně","Aktualizace přímo v appce"]]];
 const VER=CHLOG[0][0];
 /* ---------- uložená nastavení ---------- */
-const def={src:[],hist:{},places:[],sel:0,main:0,cache:{},rl:0,updRL:0,updDl:0,theme:"dark",wLight:false,wAlpha:100,nRain:1,nFrost:1,rOff:1,nWind:1,nGust:50,nAt:390,nPct:50,nAsk:0,updAuto:1,upd:null,updSkip:0};
+const def={src:[],hist:{},places:[],sel:0,main:0,cache:{},rl:0,updRL:0,updDl:0,theme:"dark",wLight:false,wAlpha:100,nRain:1,nFrost:1,rOff:1,nWind:1,nSky:1,nGust:50,nAt:390,nPct:50,nAsk:0,updAuto:1,upd:null,updSkip:0};
 let S={...def};try{S={...def,...JSON.parse(localStorage.getItem("pocasar")||"{}")}}catch(e){}
 const key=p=>p.lat+","+p.lon,none={data:null,at:0};
 /* převod z verze 1.0, kde bylo jen jedno místo */
@@ -144,7 +145,7 @@ const soon=n=>n===0?"teď":n===1?"za hodinu":n<5?`za ${n} hodiny`:`za ${n} hodin
 /* celodenní kód bere nejhorší hodinu; pod 10 % by déšť v ikonce jen mátl (stejně to má widget) */
 const dayKind=(c,p)=>{const k=kind(c,1);return p!=null&&p<10&&(k==="rain"||k==="snow"||k==="storm")?"cloud":k};
 /* ---------- stahování ---------- */
-const URLF=p=>`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,apparent_temperature,weather_code,is_day&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day,wind_gusts_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&timeformat=unixtime&forecast_days=15${S.src.length?"&models=best_match,"+S.src.join(","):""}`;
+const URLF=p=>`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,apparent_temperature,weather_code,is_day&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day,wind_gusts_10m,cloud_cover&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&timeformat=unixtime&forecast_days=15${S.src.length?"&models=best_match,"+S.src.join(","):""}`;
 /* Zdroje s vlastní pravděpodobností srážek. Ostatní modely ji nemají, nebo opisují ECMWF a v průměru by se počítal dvakrát. */
 const SRC=[["ecmwf_ifs025","ECMWF","Evropa, 15 dní"],["ecmwf_aifs025_single","ECMWF AI","Evropa, umělá inteligence, 15 dní"],["icon_seamless","ICON","Německo, 7 dní"],["gfs_seamless","GFS","USA, 16 dní"],["gem_seamless","GEM","Kanada, 10 dní"],["ukmo_seamless","UKMO","Velká Británie, 7 dní"]];
 S.src=Array.isArray(S.src)?SRC.map(x=>x[0]).filter(x=>S.src.includes(x)):[];
@@ -153,7 +154,7 @@ const srcName=()=>S.src.length?(S.src.length>1?"Průměr: ":"")+S.src.map(k=>SRC
    Kde vybrané zdroje nemají data, doplní se automatika. Stejně počítá Weather.kt. */
 function blend(j,src){if(!src.length)return j;const mix=(b,names)=>{const o={time:b.time};for(const n of names){const at=(m,k)=>{const a=b[n+"_"+m];return a?a[k]:null},code=n==="weather_code";
     o[n]=b.time.map((_,k)=>{const base=at("best_match",k)??null;if(n==="is_day")return base;const v=src.map(m=>at(m,k)).filter(x=>x!=null);if(!v.length)return base;if(code)return v.sort((a,b)=>a-b)[(v.length-1)>>1];return v.reduce((a,b)=>a+b,0)/v.length})}return o};
-  return{utc_offset_seconds:j.utc_offset_seconds,timezone:j.timezone,current:j.current,hourly:mix(j.hourly,["temperature_2m","precipitation_probability","precipitation","weather_code","is_day","wind_gusts_10m"]),daily:mix(j.daily,["weather_code","temperature_2m_max","temperature_2m_min","precipitation_probability_max"])}}
+  return{utc_offset_seconds:j.utc_offset_seconds,timezone:j.timezone,current:j.current,hourly:mix(j.hourly,["temperature_2m","precipitation_probability","precipitation","weather_code","is_day","wind_gusts_10m","cloud_cover"]),daily:mix(j.daily,["weather_code","temperature_2m_max","temperature_2m_min","precipitation_probability_max"])}}
 async function getj(u,o){const c=new AbortController(),t=setTimeout(()=>c.abort(),12000);try{const r=await fetch(u,{...o,signal:c.signal});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json()}finally{clearTimeout(t)}}
 /* Brzda: ručně 1× za minutu, samo nejdřív po 15 min, nejvýš 30 dotazů za 10 min, po odmítnutí (429) půl hodiny pauza. */
 const COOL=60000,FRESH=900000,MAXP=8;
@@ -164,7 +165,7 @@ const left=p=>{const k=key(p),t=Math.max(tries[k]||0,errs[k]?0:C(p).at);return M
 let held=false,late=false;const redraw=()=>{if(scr!=="home")return;if(held)late=true;else draw()};
 const letGo=()=>{held=false;setTimeout(()=>{if(late&&!held){late=false;redraw()}},60)};
 document.addEventListener("pointerdown",()=>held=true,true);for(const e of["pointerup","pointercancel"])document.addEventListener(e,letGo,true);
-function push(){const p=S.places[S.main];if(!APP||!p)return;const c=C(p);APP.placeName(p.name);APP.saved(String(p.lat),String(p.lon),c.data?JSON.stringify(c.data):"",String(c.at))}
+function push(){const p=S.places[S.main];if(!APP||!p)return;const c=C(p);APP.placeName(p.name);APP.saved(String(p.lat),String(p.lon),c.data?JSON.stringify(c.data):"",String(c.at));setTimeout(skyPush,0)}
 async function load(p){if(!p)return;const k=key(p),n=Date.now();if(loading.has(k)||left(p)>0)return;
   if(n<S.rl){errs[k]="Zdroj počasí si dává pauzu do "+hhmm(S.rl)+".";redraw();return}
   reqs=reqs.filter(t=>n-t<600000);if(reqs.length>=30){errs[k]="Moc obnovování najednou, chvilku počkej.";redraw();return}
@@ -249,7 +250,7 @@ function trend(h){const g=k=>h.map(e=>e[k]).filter(x=>x!=null),P_=g("p"),X=g("x"
   const t=h.length<3?["zatím nevím","Mám málo dní na porovnání, za chvilku to bude jasnější."]:sp(P_)>=40||sp(X)>=4?["spíš málo","Za poslední dny se předpověď hodně měnila. Mrkni znovu zítra."]:sp(P_)>=20||sp(X)>=2?["středně","Předpověď se za poslední dny trochu hýbala."]:["spíš hodně","Předpověď se za poslední dny skoro nezměnila."];
   return{head,trust:t[0],why:t[1]}}
 /* automatika: jen když jsou data stará, po chybě s delším odstupem */
-const auto=p=>{if(!p)return;radNow(p);const c=C(p),t=tries[key(p)]||0;if(Date.now()-c.at>FRESH&&Date.now()-t>(c.data?300000:30000))load(p)};
+const auto=p=>{if(!p)return;radNow(p);kpLoad();const c=C(p),t=tries[key(p)]||0;if(Date.now()-c.at>FRESH&&Date.now()-t>(c.data?300000:30000))load(p)};
 function select(i){if(i<0||i>=S.places.length)return;S.sel=i;save();draw();auto(P())}
 const prune=()=>{const ok=new Set(S.places.map(key));if(pv)ok.add(key(pv));for(const o of[S.cache,tries,errs,S.hist])for(const k in o)if(!ok.has(k)&&!loading.has(k))delete o[k]};
 const km=(a,b)=>Math.hypot((a.lat-b.lat)*111,(a.lon-b.lon)*111*Math.cos(a.lat*Math.PI/180));
@@ -283,7 +284,7 @@ window.pocLoc=o=>{const w=locWait;locWait=false;locQ=0;if(o.err){L("poloha: "+o.
   const i=addPlace(o.lat,o.lon,o.name||NOPL,true);if(i<0)return;const q=S.places[i];q.at=at;if(o.name){const ch=q.name!==o.name;q.name=o.name;delete q.near;if(ch&&i===S.main)push()}else if(q.name===NOPL)nearName(q);save();if(w){S.sel=i;save();if(scr==="place")go("home")}else redraw();auto(S.places[i])};
 /* ---------- ranní upozornění ---------- */
 const hm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
-const alerts=()=>{save();if(APP)APP.alerts(!!S.nRain,!!S.nFrost,!!S.nWind,S.nAt,S.nPct,S.nGust)};
+const alerts=()=>{save();if(APP)APP.alerts(!!S.nRain,!!S.nFrost,!!S.nWind,S.nAt,S.nPct,S.nGust,!!S.nSky)};
 const notifOk=()=>!APP||APP.notifOk();
 window.pocNotif=()=>{if(scr==="al"||scr==="set")draw()};
 /* ---------- aktualizace, stejně jako Receptář a Grafář ---------- */
@@ -335,6 +336,53 @@ function cmpHours(H,d,now,used,p){let a=H.d.indexOf(d);if(a<0)return`<p>Pro tenh
   return`<p style="font-size:20px;line-height:1.25;font-weight:600">${first===undefined?`Většina zdrojů ${now?"do půlnoci":"ten den"} srážky nečeká.`:`Srážky čeká většina zdrojů ${cur(first)?"už teď":"od "+H.c[first]}.`}</p>${ws>20?`<p class="mu">Nejvíc se neshodnou ${cur(w)?"teď":"kolem "+H.c[w]}: ${Math.min(...q)} až ${Math.max(...q)}\u00a0%.</p>`:""}
   <div class="card hc" tabindex="0" aria-label="Srážky a teplota po hodinách"><table><thead><tr><th></th>${ks.map(k=>`<th scope="col" class="${!cur(k)&&H.c[k]==="00:00"?"mid":""}">${cur(k)?"Teď":H.c[k]==="00:00"?wd(k):H.c[k]}</th>`).join("")}</tr></thead><tbody>${H.v.map((v,i)=>`<tr><th scope="row" class="${used(i)?"on":""}">${ALL[i][1]}</th>${ks.map(k=>{const x=pr(v,k),t=v[1][k];return`<td style="--p:${((x||0)*.0045).toFixed(2)}"><span>${x==null?"–":pct(x)}</span><small class="mu">${deg(t)}</small></td>`}).join("")}</tr>`).join("")}</tbody></table></div>
   <p class="s mu">${esc(p.name)}. Pravděpodobnost srážek v dané hodině a teplota. Posuň prstem do strany. Zeleně je zdroj, který používáš.</p>`}
+/* ---------- obloha: fáze Měsíce, zatmění, roje a polární záře (počítá astronomy.js, MIT, Don Cross) ---------- */
+const HR=36e5,SKC={},once=(k,f)=>{if(!(k in SKC)){for(const q in SKC)if(Object.keys(SKC).length>12)delete SKC[q];SKC[k]=f()}return SKC[k]};
+const tzOf=p=>(C(p).data||{}).timezone,tHM=(t,z)=>fmt("cs-CZ",{timeZone:z,hour:"numeric",minute:"2-digit"}).format(t),tDay=(t,z)=>fmt("sv-SE",{timeZone:z}).format(t);
+/* začátek dne (ms) v pásmu místa */
+const dayMs=(iso,z)=>{const u=Date.parse(iso+"T00:00:00Z"),f=t=>Date.parse(fmt("sv-SE",{timeZone:z,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).format(t).replace(" ","T")+":00Z")-t;return u-f(u-f(u))};
+const dmT=(iso,y)=>+iso.slice(8)+". "+ +iso.slice(5,7)+"."+(iso.slice(0,4)!==String(y)?" "+iso.slice(0,4):"");
+function moonS(s,f,wax,flip){const c=s/2,r=c-1,k=Math.abs(2*f-1)*r,x=wax?1:0;return`<svg aria-hidden="true" viewBox="0 0 ${s} ${s}" style="flex:none;width:${s}px;height:${s}px${flip?";transform:scaleX(-1)":""}"><circle cx="${c}" cy="${c}" r="${r}" fill="var(--ln)"/><path d="M${c} ${c-r}A${r} ${r} 0 0 ${x} ${c} ${c+r}A${k.toFixed(2)} ${r} 0 0 ${f>.5?x:1-x} ${c} ${c-r}z" fill="var(--mo)"/></svg>`}
+const altOf=(b,t,o)=>{const A=Astronomy,q=A.Equator(b,t,o,true,true);return A.Horizon(t,o,q.ra,q.dec,"normal").altitude},obs=p=>new Astronomy.Observer(p.lat,p.lon,300);
+const kmAt=t=>Astronomy.Illumination("Moon",t).geo_dist*149597870.7;
+function moonOf(p){const n=Date.now(),z=tzOf(p);return once(["m",key(p),z,Math.floor(n/6e5)].join(),()=>{const A=Astronomy,T=new Date(n),o=obs(p),td=tDay(n,z),ph=A.MoonPhase(T);let q=A.SearchMoonQuarter(new Date(n-2*DAY)),qt=-1,full=null;
+  for(let i=0;i<7&&!full;i++){const d=tDay(q.time.date,z);if(d===td)qt=q.quarter;if(q.quarter===2&&d>=td)full=q.time.date;q=A.NextMoonQuarter(q)}
+  const up=altOf("Moon",T,o)>0,rise=A.SearchRiseSet("Moon",o,1,T,2),set=A.SearchRiseSet("Moon",o,-1,up||!rise?T:rise,2);
+  return{f:A.Illumination("Moon",T).phase_fraction,wax:ph<180,qt,full,sup:kmAt(full)<360000,up,rise:rise&&rise.date,set:set&&set.date}})}
+/* zatmění slabší než 2 % ani polostínová okem nikdo nepozná, proto tu nejsou */
+function skyEv(p){const z=tzOf(p),td=tDay(Date.now(),z);return once(["e",key(p),z,td].join(),()=>{const A=Astronomy,o=obs(p),n=dayMs(td,z),far=n+366*DAY,ev=[],H=t=>tHM(t,z);
+  let e=A.SearchLocalSolarEclipse(new Date(n),o);for(let i=0,ok=0;i<14&&(!ok||e.peak.time.date<far);i++){const[a,m,b]=[e.partial_begin,e.peak,e.partial_end];if(Math.max(a.altitude,m.altitude,b.altitude)>1&&e.obscuration>.02){ok=1;const t0=a.time.date,t1=b.time.date,c=e.kind==="total"?"Úplné":e.kind==="annular"?"Prstencové":"Částečné";
+      ev.push({t0:+t0,t1:+t1,d:tDay(t0,z),big:1,ti:"Zatmění Slunce",tx:c+(m.altitude>0?(c==="Částečné"?`, zakryje ${Math.round(e.obscuration*100)} %`:"")+".":", při něm Slunce "+(b.altitude>0?"vychází.":"zapadá."))+` Od ${a.altitude>0?H(t0):"východu Slunce"} do ${b.altitude>0?H(t1):"západu Slunce"}${m.altitude>0?", nejvíc v "+H(m.time.date):""}. Jen s ochrannými brýlemi.`})}e=A.NextLocalSolarEclipse(m.time,o)}
+  e=A.SearchLunarEclipse(new Date(n));for(let i=0,ok=0;i<20&&(!ok||e.peak.date<far);i++){if(e.kind!=="penumbral"&&e.obscuration>.02){const m=+e.peak.date,t0=m-e.sd_partial*6e4,t1=m+e.sd_partial*6e4,[a,k,b]=[t0,m,t1].map(t=>altOf("Moon",new Date(t),o));if(Math.max(a,k,b)>2){ok=1;const tot=e.kind==="total";
+      ev.push({t0,t1,d:tDay(t0,z),big:1,ti:"Zatmění Měsíce",tx:(tot?"Úplné.":`Částečné, zakryje ${Math.round(e.obscuration*100)} %.`)+` Od ${H(t0)} do ${H(t1)}, ${tot?`celý ve stínu ${H(m-e.sd_total*6e4)} až ${H(m+e.sd_total*6e4)}`:"nejvíc v "+H(m)}.`+(a<0?" Měsíc při něm teprve vychází.":b<0?" Měsíc při něm už zapadá.":"")})}}e=A.NextLunarEclipse(e.peak)}
+  if(p.lat>20)for(const[lon,ti,w]of[[283.15,"Kvadrantidy","nejlíp nad ránem"],[32.32,"Lyridy","nejlíp po půlnoci"],[140,"Perseidy","nejlíp po půlnoci"],[208,"Orionidy","nejlíp po půlnoci"],[262.2,"Geminidy","celou noc"]]){
+    /* délky Slunce jsou k roku 2000, proto oprava o precesi; noc = ta, jejíž půlnoc je vrcholu nejblíž */
+    let t=null;for(let i=0;i<13&&!t;i++)t=A.SearchSunLongitude(lon+(new Date(n).getUTCFullYear()-2000)*.01397,new Date(n-DAY/2+i*30*DAY),30.01);if(!t)continue;const d=tDay(+t.date+DAY/2,z),m=dayMs(d,z);if(m+5*HR<n)continue;const x=new Date(m+2*HR);
+    ev.push({t0:m-2*HR,t1:m+5*HR,d,met:1,ti,tx:"Padající hvězdy, "+w+"."+(A.Illumination("Moon",x).phase_fraction>.6&&altOf("Moon",x,o)>0?" Ruší je ale jasný Měsíc.":"")})}
+  let q=A.SearchMoonPhase(180,new Date(n),40);for(let i=0;i<13&&q&&q.date<far;i++){if(kmAt(q)<360000){const d=tDay(q.date,z),m=dayMs(d,z);ev.push({t0:m+18*HR,t1:m+30*HR,d,ti:"Superúplněk",tx:"Měsíc je blíž, proto větší a jasnější."})}q=A.SearchMoonPhase(180,new Date(+q.date+20*DAY),40)}
+  return ev.sort((a,b)=>a.t0-b.t0)})}
+/* oblačnost jen na 7 dní, dál by to byla věštba */
+function cloudT(p,a,b){const h=(C(p).data||{}).hourly;if(!h||!h.cloud_cover||a>Date.now()+7*DAY)return"";const v=h.cloud_cover.filter((x,k)=>x!=null&&h.time[k]*1000>a-HR&&h.time[k]*1000<=b);if(!v.length)return"";const m=v.reduce((x,y)=>x+y,0)/v.length;return m<30?"Má být jasno.":m<70?"Místy budou mraky.":"Asi bude zataženo."}
+const KPU="https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json",KP={at:0,try:0,r:[]};
+async function kpLoad(){const n=Date.now();if(!APP||n-KP.at<HR||n-KP.try<6e5)return;KP.try=n;try{const j=await ngetj(KPU);KP.r=j.map(x=>Array.isArray(x)?[x[0],x[1]]:[x.time_tag,x.kp]).map(([t,k])=>[Date.parse(String(t).replace(" ","T")+"Z"),+k]).filter(x=>x[0]>0&&x[1]>=0);KP.at=Date.now();if(scr==="sky"&&!held)draw();else redraw()}catch(e){L("polární záře: "+e.message)}}
+/* síla potřebná k tomu, aby byla záře vidět aspoň nízko nad obzorem: podle geomagnetické šířky, pro Česko vychází 7 */
+const kpNeed=p=>{const r=Math.PI/180,s=Math.sin(p.lat*r)*Math.sin(80.7*r)+Math.cos(p.lat*r)*Math.cos(80.7*r)*Math.cos((p.lon+72.7)*r);return Math.max(1,(63.5-Math.abs(Math.asin(s)/r))/2)};
+function nightOf(p,t){return once(["n",key(p),Math.floor(t/18e5)].join(),()=>{const A=Astronomy,o=obs(p),T=new Date(t),day=altOf("Sun",T,o)>0,s=day?A.SearchRiseSet("Sun",o,-1,T,1):{date:T};if(!s)return null;const r=A.SearchRiseSet("Sun",o,1,new Date(+s.date),1);return[+s.date,r?+r.date:+s.date+DAY]})}
+const kpIn=n=>n?Math.max(-1,...KP.r.filter(x=>x[0]<n[1]&&x[0]+3*HR>n[0]).map(x=>x[1])):-1;
+function auro(p){const n=nightOf(p,Date.now()),k=kpIn(n),need=kpNeed(p);return{n,k,need,ok:k>=need-.34,near:k>=need-1.34}}
+/* jeden řádek na úvodu: běžně Měsíc, žlutě jen když je dnes nebo brzy na co koukat */
+function skyLine(p){if(!window.Astronomy)return"";try{const m=moonOf(p),n=Date.now(),z=tzOf(p),td=tDay(n,z),tm=tDay(n+DAY,z),y=td.slice(0,4),E=skyEv(p).filter(e=>e.t1>n),b=E.find(e=>e.big&&e.t0<n+7*DAY),mt=E.find(e=>e.met&&e.t0<n+18*HR);
+  const s=b&&b.d<=tm?(b.d<=td?"Dnes ":"Zítra ")+"zatmění "+b.ti.split(" ")[1]:auro(p).ok?"Možná polární záře":b?b.ti+" "+dmT(b.d,y):mt?"Dnes v noci "+mt.ti:m.qt===2?(m.sup?"Dnes superúplněk":"Dnes úplněk"):"";
+  return`<button class="skl ${s?"sig":""}" data-go="sky">${moonS(18,m.f,m.wax,p.lat<0)}<span>${s||(m.qt===0?"Dnes nov":`Měsíc ${pct(m.f*100)}, ${m.wax?"dorůstá":"ubývá"}`)}</span>${chv2.replace("<svg",'<svg style="flex:none;width:12px;height:12px"')}</button>`}catch(e){L("obloha: "+e.message);return""}}
+function skyV(){const p=P(),h=head("Obloha");if(!p||!window.Astronomy)return h+`<p>Výpočty oblohy se nenačetly. Zkus appku zavřít a otevřít.</p>`;const m=moonOf(p),z=tzOf(p),n=Date.now(),td=tDay(n,z),y=td.slice(0,4),a=auro(p),fd=tDay(m.full,z),E=skyEv(p).filter(e=>e.t1>n);
+  const rs=m.rise&&m.set?(m.up?`Zapadá ${tHM(m.set,z)}, vychází ${tHM(m.rise,z)}`:`Vychází ${tHM(m.rise,z)}, zapadá ${tHM(m.set,z)}`):"",wd=fmt("cs-CZ",{timeZone:z,weekday:"long"}).format(m.full);
+  const n2=[1,2].map(i=>{const q=nightOf(p,(a.n?a.n[0]:n)+HR+i*DAY);return kpIn(q)}).filter(x=>x>=0),cl=a.n?cloudT(p,a.n[0],a.n[1]):"";
+  return h+`<div class="card" style="padding:18px;display:flex;gap:18px;align-items:center">${moonS(92,m.f,m.wax,p.lat<0)}<div><b style="font-size:20px;font-weight:600">${["Nov","První čtvrť",m.sup?"Superúplněk":"Úplněk","Poslední čtvrť"][m.qt]||(m.wax?"Dorůstající Měsíc":"Ubývající Měsíc")}</b><div class="mu" style="font-size:15px;line-height:1.5;margin-top:2px">Svítí ze ${pct(m.f*100)}${rs?"<br>"+rs:""}<br>Úplněk ${fd===td?"dnes":wd+" "+dmT(fd,fd.slice(0,4))} v ${tHM(m.full,z)}</div></div></div>
+  <div class="card" style="padding:14px 18px"><div class="bar"><b style="font-weight:600">Polární záře dnes v noci</b><span ${a.ok?'style="color:var(--mk);font-weight:600"':'class="mu"'}>${a.k<0?"nevím":a.ok?"možná":a.near?"malá šance":"bez šance"}</span></div>
+  ${a.k<0?`<p class="s mu" style="margin-top:8px">${APP?KP.at?"Na dnešní noc předpověď není.":"Předpověď se zatím nepovedlo načíst.":"Funguje jen v appce v telefonu."}</p>`:`<div class="kp" aria-hidden="true">${[...Array(9)].map((_,i)=>`<i class="${i<Math.round(a.k)?"on":""}"></i>`).join("")}</div><p class="s mu">Síla ${Math.round(a.k)} z 9. ${a.need>9.4?"Tady vidět nebývá.":`Tady bývá vidět od ${Math.round(a.need)}.`}${n2.length?` Další noci nejvýš ${Math.round(Math.max(...n2))}.`:""} ${cl}</p>`}</div>
+  <h2>Co tě čeká</h2><div class="card list">${E.map(e=>`<div class="ev ${e.big?"big":""}"><time>${dmT(e.d,e.t0>n+330*DAY?0:e.d.slice(0,4))}</time><span><b>${e.ti}</b><span class="s mu" style="display:block">${e.tx} ${cloudT(p,e.t0,e.t1)}</span></span></div>`).join("")}</div>
+  <p class="s mu">Platí pro ${esc(p.name)}, ukazuju jen to, co je odtud vidět. Polární záře podle NOAA je jen odhad.</p>`}
+let skyWas="";function skyPush(){const p=S.places[S.main];if(!APP||!p||!window.Astronomy)return;try{const s=JSON.stringify({need:+kpNeed(p).toFixed(2),ev:skyEv(p).filter(e=>e.big).map(e=>({a:Math.round(e.t0),b:Math.round(e.t1),t:e.ti,x:e.tx}))});if(s!==skyWas){skyWas=s;APP.sky(s)}}catch(e){L("obloha: "+e.message)}}
 let scr="home",found=null,fq="",fm="";
 const starI=on=>`<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="${on?"var(--i-sun)":"none"}" stroke="${on?"var(--i-sun)":"var(--mu)"}" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z"/></svg>`;
 const favB=(p,i,c)=>{const on=fav(p)>=0;return`<button class="${c}" data-a="fav" data-v="${i}" aria-pressed="${on}" aria-label="${on?"Odebrat z oblíbených":"Přidat k oblíbeným"}: ${esc(p.name)}">${starI(on)}</button>`};
@@ -347,7 +395,7 @@ home(){const p=P();if(!p)return V.place();const c=C(p),k=key(p),v0=c.data&&view(
   const day=v&&dayOf(v),ch=v?v.days.map(d=>change(p,d,v.today)):[],di=v?v.days.indexOf(day):0,cc=ch[di],wet=v&&v.hours.some(h=>h.mm);
   return`<div class="bar">${pv?`<button class="sq" data-go="find" aria-label="Zpět na hledání"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3L5 9l6 6"/></svg></button><div class="pvn"><h1>${esc(p.name)}</h1><span class="lsub">${esc(p.sub)}</span></div>${favB(p,"","sq")}</div>`:`${many?`<div class="pl"><button data-a="step" data-v="-1" aria-label="Předchozí místo">${arrow("l",28)}</button><button class="pn" data-go="place" aria-label="${esc(p.name)}, místo ${S.sel+1} z ${S.places.length}, upravit místa"><span class="nn">${p.gps?pin:""}<span>${esc(p.name)}</span></span>${p.gps?`<span class="lsub">${locSub(p)}</span>`:""}<span class="dots">${S.places.map((x,i)=>`<i class="${i===S.sel?"on":""}"></i>`).join("")}</span></button><button data-a="step" data-v="1" aria-label="Další místo">${arrow("r",28)}</button></div>`
   :`<button class="place" data-go="place">${p.gps?pin:""}<span>${esc(p.name)}${p.gps?`<span class="lsub">${locSub(p)}</span>`:""}</span></button>`}<button class="sq" data-go="find" aria-label="Hledat místo">${lupa}</button><button class="sq" data-go="set" aria-label="Nastavení"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 6h9M16 6h2M2 14h2M9 14h9"/><circle cx="13.5" cy="6" r="2.4"/><circle cx="6.5" cy="14" r="2.4"/></svg></button></div>`}
-  ${v?`<div class="hero"><div><div class="t">${v.temp}</div><div class="cd">${v.desc}</div>${v.feel?`<div class="mu" style="font-size:15px;margin-top:2px">Pocitově ${v.feel}</div>`:""}${v.gust==null?"":`<div class="mu" style="font-size:15px;margin-top:2px">Nárazy ${v.gust} km/h</div>`}</div>${ic(v.kind,v.desc)}</div>
+  ${v?`<div class="hero"><div><div class="t">${v.temp}</div><div class="cd">${v.desc}</div>${v.feel?`<div class="mu" style="font-size:15px;margin-top:2px">Pocitově ${v.feel}</div>`:""}${v.gust==null?"":`<div class="mu" style="font-size:15px;margin-top:2px">Nárazy ${v.gust} km/h</div>`}${skyLine(p)}</div>${ic(v.kind,v.desc)}</div>
   <button class="rain" data-go="radar"><span>Srážky ${soon(S.rOff)}<small>${["Radar","Radar: jen slabé, možná","Radar: teď tu padají"][v.rad]} ${chv2}</small></span><b>${v.rain}</b></button>
   <div class="card dayc"><div class="dn"><button data-a="dstep" data-v="-1" aria-label="Předchozí den" ${di<1?"disabled":""}>${arrow("l")}</button><h2 aria-live="polite">${day.n} <span class="mu">${day.dm}</span></h2><button data-a="dstep" data-v="1" aria-label="Další den" ${di>=v.days.length-1?"disabled":""}>${arrow("r")}</button></div>
   <div class="hrs" tabindex="0" aria-label="Po hodinách">${v.hours.map((h,i)=>{const d=v.days.find(x=>x.d===h.d);return d?`<div data-d="${h.d}" ${i&&h.h===0?'class="mid"':""}><span class="mu">${i&&h.h===0?d.n:h.t}</span>${ic(h.k)}<b>${h.c}</b><span class="pc">${h.p}</span>${wet?`<small class="mm">${h.mm}</small>`:""}</div>`:""}).join("")}</div>
@@ -361,6 +409,7 @@ place(){const n=S.places.length;return(n?head("Místa")+`<div class="card list">
   ${S.places.some(p=>p.gps)?`<p class="s mu">Poloha se zjišťuje při otevření appky a pak každých 5 minut. Widget drží místo, kde jsi appku otevřel naposledy.</p>`:""}`},
 /* hledání: název otevře předpověď, hvězdička přidá */
 find(){return head("Hledat místo")+sForm("Napiš město")+gpsB()},
+sky(){return skyV()},
 radar(){const p=P();return head("Radar")+`<p id="rs" role="status" style="font-size:18px;font-weight:600;min-height:47px">${radText()}</p>
   <div class="card map"><canvas id="rc" role="img" aria-label="Mapa srážek"></canvas><div class="mb"><button class="sq" data-a="rz" data-v="1.6" aria-label="Přiblížit">${plus}</button><button class="sq" data-a="rz" data-v="0.625" aria-label="Oddálit"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8h10"/></svg></button><button class="sq" data-a="rme" aria-label="Moje místo">${pin}</button></div></div>
   <div class="bar"><button class="sq" data-a="rplay" id="rp" aria-label="Přehrát"></button><div style="flex:1;min-width:0"><div class="bar" style="font-size:15px"><b id="rt1" style="font-weight:600"></b><span class="mu" id="rt2"></span></div><input type="range" id="rr" min="0" max="0" value="0" aria-label="Čas snímku"></div></div>
@@ -396,7 +445,7 @@ src(){const c=(k,n,t,on)=>`<label class="chk row"><input type="checkbox" data-sr
   <button class="btn gh" data-a="cacc">Porovnat přesnost</button>
   <p class="s mu">Když vybereš víc zdrojů, ukáže se jejich průměr. Kam některý nedohlédne, počítá se ze zbylých, případně automaticky. Teplota „teď“ je vždy z automatiky.</p>
   <p class="s mu">Platí pro appku, widget i ranní upozornění. Po změně se vývoj předpovědi začne počítat znovu.</p>`},
-set(){return head("Nastavení")+`<div class="card list"><button class="row" data-go="place"><span><b>Místa</b><span class="s mu">${esc(S.places.map(p=>p.name).join(", ")||"nevybráno")}</span></span>${chev}</button><button class="row" data-go="src"><span><b>Zdroj předpovědi</b><span class="s mu">${esc(srcName())}</span></span>${chev}</button><button class="row" data-go="cmp"><span><b>Porovnání zdrojů</b><span class="s mu">Co kdo předpovídá a kdo je přesnější</span></span>${chev}</button><button class="row" data-go="wid"><span><b>Widget</b><span class="s mu">Přidat na plochu, barva a průhlednost</span></span>${chev}</button><button class="row" data-go="al"><span><b>Ranní upozornění</b><span class="s mu">${!S.nRain&&!S.nFrost&&!S.nWind?"Vypnuté":[S.nRain&&"srážky",S.nWind&&"vítr",S.nFrost&&"mráz"].filter(Boolean).join(", ")+" v "+hm(S.nAt)+(notifOk()?"":" · v telefonu zakázané")}</span></span>${chev}</button><button class="row" data-go="rep"><span><b>Nahlásit problém</b><span class="s mu">Text ke zkopírování</span></span>${chev}</button></div>
+set(){return head("Nastavení")+`<div class="card list"><button class="row" data-go="place"><span><b>Místa</b><span class="s mu">${esc(S.places.map(p=>p.name).join(", ")||"nevybráno")}</span></span>${chev}</button><button class="row" data-go="src"><span><b>Zdroj předpovědi</b><span class="s mu">${esc(srcName())}</span></span>${chev}</button><button class="row" data-go="cmp"><span><b>Porovnání zdrojů</b><span class="s mu">Co kdo předpovídá a kdo je přesnější</span></span>${chev}</button><button class="row" data-go="wid"><span><b>Widget</b><span class="s mu">Přidat na plochu, barva a průhlednost</span></span>${chev}</button><button class="row" data-go="al"><span><b>Ranní upozornění</b><span class="s mu">${!S.nRain&&!S.nFrost&&!S.nWind&&!S.nSky?"Vypnuté":[[S.nRain&&"srážky",S.nWind&&"vítr",S.nFrost&&"mráz"].filter(Boolean).join(", ")].filter(Boolean).map(x=>x+" v "+hm(S.nAt)).concat(S.nSky?["obloha"]:[]).join(", ")+(notifOk()?"":" · v telefonu zakázané")}</span></span>${chev}</button><button class="row" data-go="rep"><span><b>Nahlásit problém</b><span class="s mu">Text ke zkopírování</span></span>${chev}</button></div>
   <h2>Vzhled</h2><div class="card" style="padding:8px">${seg("theme",S.theme,[["dark","Tmavý"],["light","Světlý"],["auto","Podle telefonu"]])}</div>
   <h2>Srážky ukazovat</h2><div class="card" style="padding:8px">${seg("ro",S.rOff,[[0,"Teď"],[1,"Za 1 h"],[2,"Za 2 h"],[3,"Za 3 h"],[6,"Za 6 h"]])}</div><p class="s mu">V appce i ve widgetu ukáže srážky ${soon(S.rOff)}.</p>
   <h2>Aktualizace</h2>${updNew()?updBox(0):""}<section class="card box">${updNew()?"":`<p id="updM" class="s" role="status">${esc(updM||(S.upd?"Naposledy zkontrolováno: "+new Date(S.upd.t).toLocaleString("cs-CZ"):"Nové verze se stahují z GitHubu, bez účtu."))}</p>`}
@@ -409,6 +458,7 @@ al(){return head("Ranní upozornění","set")+`${notifOk()?"":`<section class="c
   <section class="card box" style="gap:4px"><label class="chk"><input type="checkbox" id="nr" ${S.nRain?"checked":""}>Srážky během dne</label><label class="chk"><input type="checkbox" id="nw" ${S.nWind?"checked":""}>Silný vítr během dne</label><label class="chk"><input type="checkbox" id="nf" ${S.nFrost?"checked":""}>Mráz a náledí (24 hodin dopředu)</label><label class="chk" style="justify-content:space-between">Čas<input type="time" id="nt" value="${hm(S.nAt)}"></label></section>
   <h2>Srážky hlásit od</h2><div class="card" style="padding:8px">${seg("np",S.nPct,[[30,"30 %"],[50,"50 %"],[70,"70 %"]])}</div>
   <h2>Vítr hlásit od</h2><div class="card" style="padding:8px">${seg("ng",S.nGust,[[40,"40 km/h"],[50,"50 km/h"],[65,"65 km/h"]])}</div>
+  <h2>Obloha</h2><section class="card box" style="gap:4px"><label class="chk"><input type="checkbox" id="ns" ${S.nSky?"checked":""}>Zatmění a polární záře</label><p class="s mu">Zatmění hlásím ráno. Polární záři v 19:00, jen když má u tebe šanci a nemá být zataženo.</p></section>
   <button class="btn gh" data-a="ntest">Vyzkoušet teď</button><p class="s mu">Když nic nehrozí, nic nepřijde. Upozornění se může o pár minut opozdit, Android tím šetří baterii.</p>`},
 log(){return head("Co je nového","set")+CHLOG.map(([v,d,a])=>`<section class="card box"><b>Verze ${v} <span class="mu" style="font-weight:400">${d}</span></b>${a.map(x=>`<p>${esc(x)}</p>`).join("")}</section>`).join("")},
 rep(){return head("Nahlásit problém","set")+`<p>Zkopíruj text a pošli ho Claudovi. Poloha ani město v něm nejsou.</p><textarea id="rt" readonly aria-label="Hlášení">${esc(report())}</textarea><button class="btn" data-a="copy">Zkopírovat</button>`}};
@@ -497,7 +547,7 @@ function draw(){const q=$("#q");if(q)fq=q.value;const x=$(".hrs"),sx=x?x.scrollL
 /* nový zdroj platí až po odchodu z obrazovky, ať se při zaškrtávání nestahuje po každém klepnutí */
 let srcWas=null;
 function srcApply(){if(srcWas===null)return;const was=srcWas;srcWas=null;if(was===S.src.join())return;for(const k in S.cache)S.cache[k].at=0;S.hist={};for(const k in tries)delete tries[k];for(const k in errs)delete errs[k];save();if(APP)APP.sources(S.src.join());load(P());const m=S.places[S.main];if(m&&m!==P())load(m)}
-function go(s){const from=scr,was=pv;if(pv&&!["home","radar","vyvoj"].includes(s)){pv=null;dsel="";prune()}if(s==="find"&&!was){found=null;fq="";fm="";locMsg="";sq++}if(scr==="src"&&s!=="src")srcApply();if(s==="src"&&srcWas===null)srcWas=S.src.join();if(scr==="radar")rstop();scr=s;if(s==="place"){found=null;fq="";fm="";locMsg=""}const q=$("#q");if(q&&from!=="find")q.value="";draw();scrollTo(0,0);if(s==="find"&&!was)$("#q").focus();if(s==="cmp"){CM.err="";cmpGo()}if(s==="radar"){R.z=0;R.touched=false;R.i=rlast();rgest();radUi();radLoad()}}
+function go(s){const from=scr,was=pv;if(pv&&!["home","radar","vyvoj","sky"].includes(s)){pv=null;dsel="";prune()}if(s==="find"&&!was){found=null;fq="";fm="";locMsg="";sq++}if(scr==="src"&&s!=="src")srcApply();if(s==="src"&&srcWas===null)srcWas=S.src.join();if(scr==="radar")rstop();scr=s;if(s==="place"){found=null;fq="";fm="";locMsg=""}const q=$("#q");if(q&&from!=="find")q.value="";draw();scrollTo(0,0);if(s==="find"&&!was)$("#q").focus();if(s==="cmp"){CM.err="";cmpGo()}if(s==="radar"){R.z=0;R.touched=false;R.i=rlast();rgest();radUi();radLoad()}}
 window.pocBack=()=>{if(scr==="home"){const w=view(C(P()).data||{hourly:{time:[1e12]}},Date.now()/1000);if(!dsel||!w){if(!pv)return false;go("find");return true}pick(w.today);return true}go(["wid","log","rep","al","src","cmp"].includes(scr)?"set":"home");return true};
 /* odezva na přepnutí: šipka blikne, obsah přijede ze strany, telefon ťukne */
 function moved(dir,day){const c=dir>0?"inR":"inL",q=day?".dn h2,.chg,.gr":".nn,#app>*:not(:first-child)";document.querySelectorAll(q).forEach(e=>e.classList.add(c));
@@ -520,7 +570,7 @@ A.np=v=>{S.nPct=+v;alerts();draw()};A.ng=v=>{S.nGust=+v;alerts();draw()};A.nset=
 const look=()=>{save();if(APP)APP.widgetLook(S.wLight,S.wAlpha);draw()};
 document.addEventListener("click",e=>{const b=e.target.closest("[data-go],[data-a]");if(!b||b.disabled)return;if(b.dataset.go)go(b.dataset.go);else A[b.dataset.a](b.dataset.v)});
 document.addEventListener("change",e=>{const t=e.target,on=t.checked?1:0;if(t.dataset.src!==undefined){const k=t.dataset.src;S.src=k?SRC.map(x=>x[0]).filter(x=>x===k?on:S.src.includes(x)):[];save();draw();return}if(t.id==="ua"){S.updAuto=on;save()}
-  const nk={nr:"nRain",nf:"nFrost",nw:"nWind"}[t.id];if(nk){S[nk]=on;alerts();if(on&&APP&&!APP.notifOk())APP.askNotif()}
+  const nk={nr:"nRain",nf:"nFrost",nw:"nWind",ns:"nSky"}[t.id];if(nk){S[nk]=on;alerts();if(on&&APP&&!APP.notifOk())APP.askNotif()}
   if(t.id==="nt"&&/^\d\d:\d\d/.test(t.value)){S.nAt=+t.value.slice(0,2)*60+ +t.value.slice(3,5);alerts()}});
 document.addEventListener("submit",e=>{e.preventDefault();clearTimeout(sT);const q=$("#q");q.blur();srch(q.value)});
 /* hledá se už při psaní, dotaz jde ven až po krátké pauze */
@@ -540,6 +590,8 @@ document.addEventListener("keydown",e=>{const g=e.target.closest&&e.target.close
 window.addEventListener("online",()=>auto(P()));
 if(APP){APP.sources(S.src.join());APP.rainAt(S.rOff)}
 paint();draw();wake();
+/* výpočty oblohy se načtou až po vykreslení; když selžou, zbytek appky běží dál */
+{const s=document.createElement("script");s.src="astronomy.js";s.onload=()=>{skyPush();if(scr==="home"||scr==="sky")draw()};s.onerror=()=>L("obloha: výpočty se nenačetly");document.head.append(s)}
 if(APP&&APP.webOk)APP.webOk();
 </script>
 </body>

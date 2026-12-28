@@ -19,6 +19,7 @@ import kotlin.math.roundToInt
 class AlertReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val app = c.applicationContext
+        if (i.action == Alerts.EVENING) { evening(app); return }
         if (i.action != Alerts.FIRE) {
             // restart telefonu, nová verze, změna času
             if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
@@ -29,7 +30,7 @@ class AlertReceiver : BroadcastReceiver() {
             Alerts.schedule(app, i.action == Intent.ACTION_TIME_CHANGED || i.action == Intent.ACTION_TIMEZONE_CHANGED)
             return
         }
-        Alerts.schedule(app, true)
+        Alerts.morning(app, true)
         val pending = goAsync()
         Thread {
             try {
@@ -37,8 +38,27 @@ class AlertReceiver : BroadcastReceiver() {
                 Widgets.draw(app)
                 val t = Alerts.text(app, System.currentTimeMillis())
                 if (t != null) Alerts.show(app, t.first, t.second)
+                if (Weather.prefs(app).getBoolean("nSky", false)) Sky.eclipse(app, System.currentTimeMillis())?.let {
+                    Alerts.show(app, it.first, it.second, 10)
+                    Weather.prefs(app).edit().putLong("skyDone", it.third).commit()
+                }
                 Log.add(app, "ráno: " + (if (t == null) "nic nehrozí" else "upozornění odesláno"))
             } catch (e: Exception) { Log.add(app, "ráno: chyba " + e) } finally { pending.finish() }
+        }.start()
+    }
+
+    private fun evening(app: Context) {
+        Alerts.evening(app, true)
+        val pending = goAsync()
+        Thread {
+            try {
+                val (code, text) = Net.get(app, Sky.KP)
+                if (code != 200) throw Exception("HTTP $code")
+                Weather.refresh(app, 60 * 60_000L)
+                val t = Sky.aurora(app, System.currentTimeMillis(), text)
+                if (t != null) Alerts.show(app, t.first, t.second, 11)
+                Log.add(app, "večer: " + (if (t == null) "polární záře ne" else "upozornění odesláno"))
+            } catch (e: Exception) { Log.add(app, "večer: chyba " + e) } finally { pending.finish() }
         }.start()
     }
 }
@@ -46,9 +66,11 @@ class AlertReceiver : BroadcastReceiver() {
 /* Ranní upozornění na srážky, vítr a mráz. Když nic nehrozí, telefon mlčí. */
 object Alerts {
     const val FIRE = "cz.pocasar.RANO"
+    const val EVENING = "cz.pocasar.VECER"
+    private const val DUSK = 19 * 60
     private const val LATE = 3 * 3600_000L
 
-    fun on(c: Context) = Weather.prefs(c).let { it.getBoolean("nRain", false) || it.getBoolean("nFrost", false) || it.getBoolean("nWind", false) }
+    fun on(c: Context) = Weather.prefs(c).let { it.getBoolean("nRain", false) || it.getBoolean("nFrost", false) || it.getBoolean("nWind", false) || it.getBoolean("nSky", false) }
 
     fun next(now: Long, minutes: Int, zone: ZoneId): Long {
         val z = Instant.ofEpochMilli(now).atZone(zone)
@@ -61,18 +83,22 @@ object Alerts {
     fun plan(now: Long, planned: Long, minutes: Int, zone: ZoneId, reset: Boolean): Long =
         if (!reset && planned > now - LATE) planned else next(now, minutes, zone)
 
-    fun schedule(c: Context, reset: Boolean) {
+    fun schedule(c: Context, reset: Boolean) { morning(c, reset); evening(c, reset) }
+    fun morning(c: Context, reset: Boolean) = arm(c, FIRE, 7, "nNext", Weather.prefs(c).getInt("nAt", 390), on(c), reset)
+    fun evening(c: Context, reset: Boolean) = arm(c, EVENING, 12, "nNext2", DUSK, Weather.prefs(c).getBoolean("nSky", false), reset)
+
+    private fun arm(c: Context, action: String, id: Int, key: String, minutes: Int, on: Boolean, reset: Boolean) {
         try {
             val p = Weather.prefs(c)
             val am = c.getSystemService(AlarmManager::class.java) ?: return
-            val pi = PendingIntent.getBroadcast(c, 7, Intent(c, AlertReceiver::class.java).setAction(FIRE),
+            val pi = PendingIntent.getBroadcast(c, id, Intent(c, AlertReceiver::class.java).setAction(action),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            if (!on(c)) { am.cancel(pi); p.edit().putLong("nNext", 0L).commit(); return }
+            if (!on) { am.cancel(pi); p.edit().putLong(key, 0L).commit(); return }
             val now = System.currentTimeMillis()
-            val at = plan(now, p.getLong("nNext", 0L), p.getInt("nAt", 390), ZoneId.systemDefault(), reset)
-            p.edit().putLong("nNext", at).commit()
+            val at = plan(now, p.getLong(key, 0L), minutes, ZoneId.systemDefault(), reset)
+            p.edit().putLong(key, at).commit()
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, maxOf(at, now + 2000), pi)
-        } catch (e: Exception) { Log.add(c, "ráno: nejde naplánovat: " + e) }
+        } catch (e: Exception) { Log.add(c, "upozornění: nejde naplánovat: " + e) }
     }
 
     /* Nadpis a text upozornění, nebo null, když nic nehrozí. Srážky a vítr do půlnoci, mráz na 24 hodin dopředu. */
@@ -141,14 +167,15 @@ object Alerts {
         // bez čísla u ikonky; u už založeného kanálu to Android změnit nedovolí, proto nové kanály a staré pryč
         nm.deleteNotificationChannel("rano")
         nm.deleteNotificationChannel("upd")
-        val ch = if (id == 9) "upd2" else "rano2"
-        val channel = NotificationChannel(ch, if (id == 9) "Aktualizace" else "Ranní upozornění", NotificationManager.IMPORTANCE_DEFAULT)
+        val sky = id >= 10
+        val ch = if (sky) "obloha" else if (id == 9) "upd2" else "rano2"
+        val channel = NotificationChannel(ch, if (sky) "Zatmění a polární záře" else if (id == 9) "Aktualizace" else "Ranní upozornění", NotificationManager.IMPORTANCE_DEFAULT)
         channel.setShowBadge(false)
         nm.createNotificationChannel(channel)
         val open = PendingIntent.getActivity(c, 8,
             Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        nm.notify(id, Notification.Builder(c, ch).setSmallIcon(R.drawable.wd_rain).setColor(0xFF35624F.toInt())
+        nm.notify(id, Notification.Builder(c, ch).setSmallIcon(if (sky) R.drawable.wd_moon else R.drawable.wd_rain).setColor(0xFF35624F.toInt())
             .setContentTitle(title).setContentText(body.replace("\n", " ")).setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(open).setAutoCancel(true).build())
     }

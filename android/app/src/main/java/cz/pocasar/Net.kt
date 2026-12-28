@@ -6,9 +6,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-/* Stahování pro porovnání přesnosti (měření ČHMÚ a starší předpovědi). Jen dvě povolené adresy, odpovědi se drží 6 hodin. */
+/* Stahování pro porovnání přesnosti (měření ČHMÚ a starší předpovědi). Jen povolené adresy, odpovědi se drží 6 hodin, polární záře hodinu. */
 object Net {
-    private val ALLOWED = listOf("https://opendata.chmi.cz/meteorology/climate/recent/", "https://previous-runs-api.open-meteo.com/v1/forecast?")
+    private val ALLOWED = listOf("https://opendata.chmi.cz/meteorology/climate/recent/", "https://previous-runs-api.open-meteo.com/v1/forecast?", Sky.KP)
     private const val KEEP = 6 * 3600_000L
     private const val MAX = 8_000_000
 
@@ -26,7 +26,7 @@ object Net {
         val now = System.currentTimeMillis()
         dir.listFiles()?.forEach { if (now - it.lastModified() > KEEP) it.delete() }
         val f = File(dir, name(url))
-        if (f.exists() && f.length() > 0) return Pair(200, f.readText())
+        if (f.exists() && f.length() > 0 && (url != Sky.KP || now - f.lastModified() < 3600_000L)) return Pair(200, f.readText())
         var con: HttpURLConnection? = null
         return try {
             con = URL(url).openConnection() as HttpURLConnection

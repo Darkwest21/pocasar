@@ -10,7 +10,7 @@ def fc(off=3600):
     return {"utc_offset_seconds": off, "timezone": "Europe/Prague",
       "current": {"time": NOW - 300, "temperature_2m": -0.4, "apparent_temperature": -4.6, "weather_code": 2, "is_day": 0},
       "hourly": {"time": [MID + k*3600 for k in range(n)], "temperature_2m": [round(3*math.sin(k/4), 1) for k in range(n)],
-                 "precipitation_probability": [k % 101 for k in range(n)], "precipitation": [[0, .04, .2, 1.25, 12.4][k % 5] for k in range(n)], "weather_code": [[0,2,3,45,61,73,95][k % 7] for k in range(n)], "is_day": [int(8 <= k % 24 < 16) for k in range(n)], "wind_gusts_10m": [k + 0.4 for k in range(n)]},
+                 "precipitation_probability": [k % 101 for k in range(n)], "precipitation": [[0, .04, .2, 1.25, 12.4][k % 5] for k in range(n)], "weather_code": [[0,2,3,45,61,73,95][k % 7] for k in range(n)], "is_day": [int(8 <= k % 24 < 16) for k in range(n)], "wind_gusts_10m": [k + 0.4 for k in range(n)], "cloud_cover": [10] * n},
       "daily": {"time": [MID + k*86400 for k in range(7)], "weather_code": [61,3,0,0,2,73,45], "temperature_2m_max": [4,3,2,1,3,-10,0], "temperature_2m_min": [0,-1,-4,-5,-12,-15,-3], "precipitation_probability_max": [70,30,5,0,100,None,20]}}
 def multi(u):
     """Odpověď pro více zdrojů: každý model posune hodnoty, ICON končí po 3 dnech."""
@@ -70,6 +70,7 @@ with sync_playwright() as p:
         if "opendata.chmi.cz/meteorology/climate" in u or "previous-runs" in u:
             st.setdefault("acc", []).append(u); c, body = (prev if "previous" in u else chmi)(u); return route.fulfill(status=c, body=body, headers=H)
         if "/v1/search" in u: return route.fulfill(json={"results": [{"name": "Zlín", "latitude": 49.22, "longitude": 17.66, "admin1": "Zlínský kraj", "country": "Česko"}]}, headers=H)
+        if "swpc.noaa.gov" in u: return route.fulfill(json=[{"time_tag": dt.datetime.fromtimestamp(MID + k*10800, UT).strftime("%Y-%m-%dT%H:%M:%S"), "kp": 6.67 if k == st.get("kp", -1) else 1.67, "observed": "predicted"} for k in range(32)], headers=H)
         if "api.github.com" in u: return route.fulfill(status=st["gh"], json={"tag_name": st["tag"], "assets": [{"name": "pocasar.apk", "size": 2200000, "browser_download_url": "https://github.com/Darkwest21/pocasar/releases/download/apk-4/pocasar.apk"}]}, headers=H)
         return route.continue_()
     x.route(re.compile("^https:"), r)
@@ -168,6 +169,26 @@ with sync_playwright() as p:
     assert g.evaluate("(()=>{const b=blend({hourly:{time:[0],precipitation_best_match:[9],precipitation_a:[1],precipitation_b:[2]},daily:{time:[0]}},['a','b']);return[b.hourly.precipitation[0]].join()})()") == "1.5"
     assert g.evaluate("(()=>{const j=JSON.parse(JSON.stringify(C(P()).data));delete j.hourly.precipitation;const v=view(j,Date.now()/1000);return v.hours.every(h=>h.mm==='')&&v.days.every(d=>d.mm==='')})()"); assert "precipitation," in st["url"]; assert g.evaluate("[mmT(0,49),mmT(0,50),mmT(.04,90),mmT(.05,0),mmT(9.96,0),mmT(null,99)].join('|').replaceAll('\\u00a0',' ')") == "|0 mm|0 mm|0,1 mm|10 mm|"
     assert g.evaluate("Math.max(...[...document.querySelectorAll('.days button')].map(b=>b.offsetHeight))") <= 46; shot("94-mm")
+    # obloha: Měsíc, zatmění, roje a polární záře; čísla nezávisle ověřená (NASA, astro.cz, eclipseando.com)
+    g.wait_for_function("window.Astronomy"); g.evaluate("go('home')"); N = lambda t: t.replace("\u00a0", " ")
+    o = g.evaluate("""()=>{const p={lat:49.71,lon:14.9,name:'V'},w=Date.now,at=(s,f)=>{const t=Date.parse(s);Date.now=()=>t;try{return f()}finally{Date.now=w}};
+      return{e:at('2026-12-28T17:15:00Z',()=>skyEv(p).map(e=>e.d+' '+e.ti+' | '+e.tx)),m:at('2026-12-28T17:15:00Z',()=>{const m=moonOf(p);return[Math.round(m.f*100),m.wax,m.qt,tDay(m.full),m.sup,tHM(m.rise),tHM(m.set)]}),q:at('2027-01-22T10:00:00Z',()=>[moonOf(p).qt,skyLine(p)]),
+       l:['2027-07-27T10:00Z','2027-08-01T10:00Z','2027-08-02T06:00Z','2027-08-12T18:00Z','2026-12-28T17:15Z','2027-01-07T12:00Z','2028-12-31T10:00Z'].map(s=>at(s,()=>skyLine(p).replace(/<[^>]+>/g,''))),need:[kpNeed(p),kpNeed({lat:69.6,lon:18.9}),kpNeed({lat:-10,lon:0})],od:at('2026-12-28T17:15:00Z',()=>skyEv({lat:46.48,lon:30.73}).length),
+       w:[[90,0],[-90,0],[0,179.99],[-54.8,-68.3],[69.6,18.9]].map(([lat,lon])=>{const q={lat,lon,name:'x'};moonOf(q);auro(q);return skyEv(q).length})}}""")
+    E = [N(x) for x in o["e"]]; print("\n".join(E))
+    assert E[0].startswith("2027-01-04 Kvadrantidy") and E[1].startswith("2027-01-22 Superúplněk") and any(x == "2027-08-02 Zatmění Slunce | Částečné, zakryje 43 %. Od 10:14 do 12:18, nejvíc v 11:15. Jen s ochrannými brýlemi." for x in E) and any(x.startswith("2027-08-13 Perseidy") for x in E), E
+    assert any(x.startswith("2028-01-12 Zatmění Měsíce | Částečné, zakryje 3 %") for x in E), E; assert o["m"] == [72, False, -1, "2027-01-22", True, "22:05", "10:56"], o["m"]; assert o["q"][0] == 2 and "Dnes superúplněk" in o["q"][1]
+    assert [N(x) for x in o["l"]] == ["Zatmění Slunce 2. 8.", "Zítra zatmění Slunce", "Dnes zatmění Slunce", "Dnes v noci Perseidy", "Měsíc 72 %, ubývá", "Dnes nov", "Dnes zatmění Měsíce"], o["l"]
+    assert round(o["need"][0]) == 7 and o["need"][1] <= 2 and o["need"][2] > 9.4 and o["od"] > 3, o["need"]
+    # každý den dva roky dopředu: roj, který má přijít, nesmí ze seznamu vypadnout ani se zdvojit
+    miss = g.evaluate("""()=>{const w=Date.now,o=[];for(let i=0;i<730;i+=1){const t=Date.parse('2026-12-28T11:00Z')+i*864e5;Date.now=()=>t;const m=skyEv({lat:49.71,lon:14.9}).filter(e=>e.met);if(m.length!==5||new Set(m.map(e=>e.ti)).size!==5||m.some(e=>e.t0>t+367*864e5))o.push(new Date(t).toISOString()+' '+m.map(e=>e.ti+e.d))}Date.now=w;return o}"""); assert not miss, miss[:3]
+    sk = json.loads(g.evaluate("CALLS.filter(c=>c[0]==='sky').pop()[1]")); assert round(sk["need"]) == 7 and len(sk["ev"]) >= 2 and all(e["a"] < e["b"] and "atmění" in e["t"] for e in sk["ev"])
+    assert g.locator(".skl.sig").count() == 0 and "Měsíc" in T(".skl"); shot("95-mesic"); g.click(".skl"); g.wait_for_function("KP.at>0"); assert "Obloha" in T("h1") and "bez šance" in T() and "Síla 2 z 9. Tady bývá vidět od 7." in N(T()) and "Má být jasno" in T(), T(); shot("96-obloha")
+    for w in (320, 390): g.set_viewport_size({"width": w, "height": 844}); assert g.evaluate("document.documentElement.scrollWidth<=innerWidth"), w
+    st["kp"] = 8; g.evaluate("KP.at=0;KP.try=0;kpLoad()"); g.wait_for_function("document.body.innerText.includes('možná')"); g.evaluate("pocBack()"); assert g.locator(".skl.sig").count() == 1 and "Možná polární záře" in T(".skl"); shot("97-zare")
+    for w in (320, 390): g.set_viewport_size({"width": w, "height": 844}); g.evaluate("draw()"); assert g.evaluate("document.documentElement.scrollWidth<=innerWidth&&document.querySelector('.skl').getBoundingClientRect().right<=document.querySelector('.hero>svg').getBoundingClientRect().left+2"), w
+    st["kp"] = -1; g.evaluate("KP.at=0;KP.try=0;kpLoad()"); g.wait_for_function("!document.querySelector('.skl.sig')")
+    assert g.evaluate("(()=>{const a=window.Astronomy;window.Astronomy=undefined;draw();const h=!!document.querySelector('.t')&&!document.querySelector('.skl');go('sky');const t=$('#app').innerText.includes('nenačetly');window.Astronomy=a;go('home');return h&&t})()")
     # lupa: hledání při psaní, náhled bez uložení, hvězdička přidá a odebere
     g.evaluate("go('home')"); PL = lambda: g.evaluate("S.places.map(p=>p.name).join()"); pl0, cur0, w0 = PL(), g.evaluate("P().name"), LAST()
     bx = [g.locator(q).bounding_box()["x"] for q in ("[aria-label='Další místo']" if g.locator(".pl").count() else ".place", "[aria-label='Hledat místo']", "[aria-label='Nastavení']")]; assert bx == sorted(bx); shot("91-lupa")
@@ -311,9 +332,9 @@ with sync_playwright() as p:
     assert "mimo dosah" in g.evaluate("(()=>{const o=S.places;S.places=[{lat:40,lon:10,name:'Řím'}];const t=radText();S.places=o;return t})()")
     g.evaluate("pocBack()"); assert g.is_visible(".hero"); g.evaluate("go('set')")
     # ranní upozornění
-    assert g.evaluate("JSON.stringify(CALLS.find(c=>c[0]==='alerts'))") == '["alerts",true,true,true,390,50,50]'
+    assert g.evaluate("JSON.stringify(CALLS.find(c=>c[0]==='alerts'))") == '["alerts",true,true,true,390,50,50,true]'
     g.click("text=Ranní upozornění"); g.fill("#nt", "05:45"); g.click("text=70 %"); g.click("text=65 km/h"); g.uncheck("#nf"); shot("8-alerts")
-    assert g.evaluate("JSON.stringify(CALLS.filter(c=>c[0]==='alerts').pop())") == '["alerts",true,false,true,345,70,65]'
+    assert g.evaluate("JSON.stringify(CALLS.filter(c=>c[0]==='alerts').pop())") == '["alerts",true,false,true,345,70,65,true]'
     g.click("text=Vyzkoušet teď"); assert g.evaluate("CALLS.some(c=>c[0]==='testAlert')"); g.evaluate("pocBack()"); assert "srážky, vítr v 05:45" in T()
     # aktualizace
     g.clock.run_for(61000); g.click("[aria-label='Zkontrolovat aktualizaci']"); g.wait_for_selector("text=Máš nejnovější verzi")
