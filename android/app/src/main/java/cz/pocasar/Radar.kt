@@ -113,10 +113,20 @@ object Radar {
         return if (wet >= 3) 2 else if (weak >= 5) 1 else 0
     }
 
-    /* Nejnovější snímek pro jedno místo: (čas snímku, stav), null = radar teď není k mání. */
+    /* Třídy barev 5×5 bodů kolem místa. Sílu deště z nich počítá index.html, takže jde ladit bez nové instalace. */
+    fun around(lat: Double, lon: Double, pixel: (Int, Int) -> Int): String {
+        if (!inside(lat, lon)) return ""
+        val x = px(lon)
+        val y = py(lat)
+        val o = ArrayList<Int>()
+        for (b in -2..2) for (a in -2..2) o.add(if (x + a in 0 until 598 && y + b in 0 until 378) cls(pixel(x + a, y + b)) else 0)
+        return o.joinToString(",")
+    }
+
+    /* Nejnovější snímek pro jedno místo: (čas snímku, stav, okolí), null = radar teď není k mání. */
     @Synchronized
-    fun now(c: Context, lat: Double, lon: Double, nowMs: Long): Pair<Long, Int>? {
-        if (!inside(lat, lon)) return Pair(nowMs, -1)
+    fun now(c: Context, lat: Double, lon: Double, nowMs: Long): Triple<Long, Int, String>? {
+        if (!inside(lat, lon)) return Triple(nowMs, -1, "")
         val dir = File(c.cacheDir, "radar")
         dir.mkdirs()
         dir.listFiles()?.forEach { if (nowMs - it.lastModified() > 2 * 3600_000L) it.delete() }
@@ -125,7 +135,8 @@ object Radar {
             val b = get(dir, pngPath(t)) ?: continue
             val im = (if (isPng(b)) BitmapFactory.decodeByteArray(b, 0, b.size) else null) ?: return null
             val top = if (im.width == 680 && im.height == 460) 82 else if (im.width == 598 && im.height == 378) 0 else return null
-            return Pair(t, state(lat, lon) { x, y -> im.getPixel(x, y + top) })
+            val g = { x: Int, y: Int -> im.getPixel(x, y + top) }
+            return Triple(t, state(lat, lon, g), around(lat, lon, g))
         }
         return null
     }

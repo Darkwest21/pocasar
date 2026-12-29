@@ -115,7 +115,7 @@ class MainActivity : Activity() {
             Thread {
                 val r = try { Radar.now(applicationContext, la, lo, System.currentTimeMillis()) } catch (e: Exception) { Log.add(this@MainActivity, "radar teď: " + e); null }
                 if (r != null && Weather.keepRadar(applicationContext, "$lat,$lon", r.first, r.second)) Widgets.draw(applicationContext)
-                js("window.pocNow&&pocNow(" + JSONObject.quote("$lat,$lon") + "," + (r?.first ?: 0L) + "," + (r?.second ?: 0) + ")")
+                js("window.pocNow&&pocNow(" + JSONObject.quote("$lat,$lon") + "," + (r?.first ?: 0L) + "," + (r?.second ?: 0) + "," + JSONObject.quote(r?.third ?: "") + ")")
             }.start()
         }
 

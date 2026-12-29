@@ -335,6 +335,14 @@ with sync_playwright() as p:
     now_(0); assert RB() == ("0 %", "Zataženo", "Radar", "0 %"), RB()
     now_(1); assert RB()[:2] == ("Možná", "Zataženo, možná slabé srážky") and RB()[3] == "Možná", RB(); shot("81-mozna")
     now_(2); assert RB()[0] == "Ano" and RB()[1] == "Prší" and "teď tu padají" in RB()[2] and g.get_attribute(".hero use", "href") == "#i-rain", RB(); shot("82-ano")
+    # síla deště pod mrakem: 22 dBZ (zelená z ostrého snímku 29. 12. 2026) je asi 1 mm/h, stanice tehdy měřila tempo 0,6–1,8
+    assert g.locator(".rt").count() == 0; RT = lambda a, s=2, age=8: (g.evaluate("([k,s,a,g])=>pocNow(k,Date.now()-g*60000,s,a)", [k0, s, a, age]), [T(".rt").replace("\u00a0", " ").strip(), g.locator(".rt path[fill='var(--ac)']").count()] if g.locator(".rt").count() else None)[1]
+    G = ",".join; assert RT(G(["5"]*20+["0"]*5)) == ["~0,9 mm/h", 2], RT(G(["5"]*25)); shot("9c-sila"); assert [RT(G([str(k)]*25)) for k in (3, 6, 8, 10, 15)] == [["~0,3 mm/h", 1], ["~1,5 mm/h", 2], ["~5 mm/h", 3], ["~15 mm/h", 5], ["~100 mm/h", 5]], [RT(G([str(k)]*25)) for k in (3, 6, 8, 10, 15)]
+    assert g.evaluate("[.49,.5,1.9,2,5,14.9,15].map(rateN).join()") == "1,2,2,3,4,4,5" and RT("") is None and RT("17,17,2,1,16") is None and RT(G(["5"]*25), 1) is None and RT(G(["5"]*25), 2, 40) is None
+    for w in (320, 411):
+        g.set_viewport_size({"width": w, "height": 844}); assert RT(G(["12"]*25))
+        q = g.evaluate("(()=>{const r=e=>document.querySelector(e).getBoundingClientRect(),a=r('.rt'),b=r('.sunr,.rain'),c=r('.hero .ico>svg');return[document.documentElement.scrollWidth<=innerWidth,a.right<=innerWidth-15,a.bottom<=b.top+6,a.top>=c.top+c.height*.8]})()"); assert all(q), (w, q)
+    g.set_viewport_size({"width": 390, "height": 844}); now_(2)
     g.evaluate("S.rOff=1;draw()"); assert RB()[0] == "0 %" and RB()[1] == "Prší"; g.evaluate("S.rOff=0;S.cache[key(P())].data.current.temperature_2m=0;draw()"); assert RB()[1] == "Sněží"
     now_(2, 40); assert RB()[:2] == ("0 %", "Zataženo"); now_(-1); assert RB()[0] == "0 %"
     g.evaluate("auto(P())"); assert g.evaluate(NR) == nr; g.evaluate("k=>pocNow(k,0,0)", k0); g.clock.run_for(130000); assert g.evaluate(NR) > nr
