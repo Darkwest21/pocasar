@@ -56,6 +56,7 @@ def prev(u):
             H[f"temperature_2m_previous_day{l}_{m}"] = T; H[f"precipitation_previous_day{l}_{m}"] = R
     return 200, json.dumps({"hourly": H})
 BR = """window.CALLS=[];window.PocasarApp=new Proxy({},{get:(t,k)=>(...a)=>{CALLS.push([k,...a]);if(k==='version')return 3;if(k==='fetch')window.fetch(a[1]).then(r=>r.text().then(t=>pocGet(a[0],r.status,t)),()=>pocGet(a[0],0,''));if(k==='notifOk')return true;if(k==='hist')return window.HIST||'{}';if(k==='nativeLog')return 'log';if(k==='latest')setTimeout(()=>pocTag(5),20);if(k==='locate')setTimeout(()=>pocLoc({lat:50.087,lon:14.42,name:'Praha'}),20)}});"""
+TLE = ["1 25544U 98067A   26364.51782528  .00016717  00000+0  30074-3 0  9997", "2 25544  51.6325 120.1234 0006703 130.5360 325.0288 15.49815571542714"]
 with sync_playwright() as p:
     b = p.chromium.launch()
     x = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1.5, timezone_id="Europe/Prague", locale="cs-CZ")
@@ -70,6 +71,10 @@ with sync_playwright() as p:
         if "opendata.chmi.cz/meteorology/climate" in u or "previous-runs" in u:
             st.setdefault("acc", []).append(u); c, body = (prev if "previous" in u else chmi)(u); return route.fulfill(status=c, body=body, headers=H)
         if "/v1/search" in u: return route.fulfill(json={"results": [{"name": "Zlín", "latitude": 49.22, "longitude": 17.66, "admin1": "Zlínský kraj", "country": "Česko"}]}, headers=H)
+        if "wheretheiss.at" in u or "celestrak.org" in u:
+            st["iss"] = st.get("iss", []) + [u.split("/")[2]]; ok = st.get("issok", "")
+            if ok not in u or not ok: return route.fulfill(status=503, body="", headers=H)
+            return route.fulfill(json={"name": "iss", "id": "25544", "header": "ISS (ZARYA)", "line1": TLE[0], "line2": TLE[1]}, headers=H) if "wheretheiss" in u else route.fulfill(body="ISS (ZARYA)\r\n" + "\r\n".join(TLE) + "\r\n", headers=H)
         if "swpc.noaa.gov" in u: return route.fulfill(json=[{"time_tag": dt.datetime.fromtimestamp(MID + k*10800, UT).strftime("%Y-%m-%dT%H:%M:%S"), "kp": 6.67 if k == st.get("kp", -1) else 1.67, "observed": "predicted"} for k in range(32)], headers=H)
         if "api.github.com" in u: return route.fulfill(status=st["gh"], json={"tag_name": st["tag"], "assets": [{"name": "pocasar.apk", "size": 2200000, "browser_download_url": "https://github.com/Darkwest21/pocasar/releases/download/apk-4/pocasar.apk"}]}, headers=H)
         return route.continue_()
@@ -205,6 +210,13 @@ with sync_playwright() as p:
     assert not X["far"], X["far"][:4]; assert min(X["w"]) >= 3, X["w"]
     R = [[N(x) for x in q] for q in X["r"]]; assert R[0] == ["2027-04-07 Šance na duhu | Mezi 16:00 a 17:00 přeháňka a do toho slunce. Koukej na severovýchod, zády ke Slunci."] and R[1] == R[2] == R[3] == R[4] == R[8] == [], R
     assert len(R[5]) == 1 and "jinovatka" in R[5][0] and len(R[6]) == 1 and " Mlha |" in R[6][0] and len(R[7]) == 1 and "Dobrá noc na hvězdy" in R[7][0], R
+    # přelety ISS: dráha proti knihovně sgp4, výška a směr ověřené ve Skyfieldu
+    assert st.get("iss") == ["api.wheretheiss.at", "celestrak.org"], st.get("iss"); LD = lambda: g.evaluate("(async()=>{ISS.at=0;ISS.try=0;ISS.l=null;await issLoad();const n=ISS.l&&ISS.l.length;await issLoad();return n})()")
+    for ok, q in (("wheretheiss.at", 1), ("celestrak.org", 2)): st.update(iss=[], issok=ok); assert LD() == 2 and len(st["iss"]) == q and g.evaluate("JSON.parse(localStorage.iss).l") == TLE, (ok, st["iss"])
+    t0 = TLE[0]; TLE[0] = t0[:-1] + "1"; assert LD() is None; TLE[0] = t0; st["issok"] = ""; assert LD() is None
+    I = g.evaluate("""([l,ref])=>{const f=sgp4(l),e=Math.max(...ref.map(([t,...r])=>Math.hypot(...f(t).map((x,i)=>x-r[i])))),w=Date.now,p={lat:49.71,lon:14.9,name:'V'};S.cache[key(p)]={data:{timezone:'Europe/Prague'}};ISS.l=l;
+      const at=s=>{Date.now=()=>Date.parse(s);try{return skyList(p).filter(e=>e.iss).map(e=>e.d+' '+e.tx)}finally{Date.now=w}},r=[at('2026-12-30T13:00Z'),at('2027-01-09T12:00Z'),at('2026-12-20T12:00Z')];ISS.l=null;delete S.cache[key(p)];return{e,r}}""", [TLE, [[1798633540000, -3299.48, -2669.35, 5293.29], [1798800000000, -4579.83, 2743.34, 4195.22], [1799065540000, 3653.74, 2927.13, -4935.87]]])
+    assert I["e"] < .02 and I["r"][1:] == [[], []] and len(I["r"][0]) == 1 and N(I["r"][0][0]).startswith("2026-12-31 Od 6:22 do 6:27, objeví se na západě, nejvýš bude na severu.") and "Další: pá 5:36, pá 7:09, so 6:22." in N(I["r"][0][0]), I
     # Slunce: časy proti nezávislému výpočtu (NOAA vzorec), místo v hodinách, posouvání dnů i se vloženými políčky
     import math
     def noaa(d, lat, lon, up):

@@ -80,7 +80,8 @@ textarea{width:100%;height:46vh;border-radius:16px;border:1.5px solid var(--ln);
 <script>
 "use strict";
 const APP=window.PocasarApp||null,GH="Darkwest21/pocasar";
-const CHLOG=[["27","30. 12. 2026",["Obloha ukazuje jen nejbližší 3 měsíce, z pozdějších věcí jen velká zatmění","Nově planety, Měsíc u planet, roční doby, změna času, duha, jinovatka, mlha a dobré noci na hvězdy"]],
+const CHLOG=[["28","30. 12. 2026",["Na Obloze přelety vesmírné stanice ISS: kdy a kam koukat"]],
+["27","30. 12. 2026",["Obloha ukazuje jen nejbližší 3 měsíce, z pozdějších věcí jen velká zatmění","Nově planety, Měsíc u planet, roční doby, změna času, duha, jinovatka, mlha a dobré noci na hvězdy"]],
 ["26","30. 12. 2026",["Polární záře je na Obloze vidět, jen když má aspoň malou šanci"]],
 ["25","29. 12. 2026",["Když prší, je pod mrakem síla deště: kapky 1 až 5 a přibližné mm/h podle radaru"]],
 ["24","29. 12. 2026",["Východ a západ Slunce je nahoře pod ikonou počasí, vedle Měsíce, z hodin zmizel"]],
@@ -274,7 +275,7 @@ function trend(h){const g=k=>h.map(e=>e[k]).filter(x=>x!=null),P_=g("p"),X=g("x"
   const t=h.length<3?["zatím nevím","Mám málo dní na porovnání, za chvilku to bude jasnější."]:sp(P_)>=40||sp(X)>=4?["spíš málo","Za poslední dny se předpověď hodně měnila. Mrkni znovu zítra."]:sp(P_)>=20||sp(X)>=2?["středně","Předpověď se za poslední dny trochu hýbala."]:["spíš hodně","Předpověď se za poslední dny skoro nezměnila."];
   return{head,trust:t[0],why:t[1]}}
 /* automatika: jen když jsou data stará, po chybě s delším odstupem */
-const auto=p=>{if(!p)return;radNow(p);kpLoad();const c=C(p),t=tries[key(p)]||0;if(Date.now()-c.at>FRESH&&Date.now()-t>(c.data?300000:30000))load(p)};
+const auto=p=>{if(!p)return;radNow(p);kpLoad();issLoad();const c=C(p),t=tries[key(p)]||0;if(Date.now()-c.at>FRESH&&Date.now()-t>(c.data?300000:30000))load(p)};
 function select(i){if(i<0||i>=S.places.length)return;S.sel=i;save();draw();auto(P())}
 const prune=()=>{const ok=new Set(S.places.map(key));if(pv)ok.add(key(pv));for(const o of[S.cache,tries,errs,S.hist])for(const k in o)if(!ok.has(k)&&!loading.has(k))delete o[k]};
 const km=(a,b)=>Math.hypot((a.lat-b.lat)*111,(a.lon-b.lon)*111*Math.cos(a.lat*Math.PI/180));
@@ -419,8 +420,38 @@ function skyNat(p){const h=(C(p).data||{}).hourly,z=tzOf(p),n=Date.now(),ev=[];i
     else if(!has.m&&!ice(k)&&fog(k)&&(e=run(k=>fog(k)&&!ice(k),k))-k>=2)add("m",T(k),T(e-1)+HR,"Mlha",`Od ${H(T(k))}. Na kopcích může být nad ní jasno a pod tebou moře mraků.`);
     if(!has.s&&star(k)&&(e=run(star,k))-k>=3)add("s",T(k),T(e-1),"Dobrá noc na hvězdy",`Jasno a bez Měsíce od ${H(T(k))} do ${H(T(e-1))}. Dál od světel uvidíš i Mléčnou dráhu.`)}
   return ev}
+/* ---------- přelety ISS: dráha se stáhne jednou denně (asi půl kB), přelety se počítají v telefonu ---------- */
+const ISSU=["https://api.wheretheiss.at/v1/satellites/25544/tles","https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=TLE"],ISS={at:0,try:0,l:null};
+try{const j=JSON.parse(localStorage.getItem("iss")||"null");if(j&&tleOk(j.l)){ISS.at=j.at;ISS.l=j.l}}catch(e){}
+/* dva řádky dráhy se správným kontrolním součtem a číslem stanice, jinak nic */
+function tleOk(l){return Array.isArray(l)&&l.length===2&&l.every((x,i)=>typeof x==="string"&&x.length===69&&x.startsWith(i+1+" 25544")&&[...x.slice(0,68)].reduce((a,c)=>a+(c==="-"?1:+c||0),0)%10===+x[68])}
+async function issLoad(){const n=Date.now();if(n-ISS.at<DAY&&n>=ISS.at||n-ISS.try<3*HR&&n>=ISS.try)return;ISS.try=n;for(const u of ISSU){const c=new AbortController(),t=setTimeout(()=>c.abort(),12e3);try{const q=await fetch(u,{signal:c.signal});if(!q.ok)throw new Error("HTTP "+q.status);const l=((await q.text()).match(/[12] 25544[^"\\\r\n]{62}/g)||[]).slice(0,2);if(!tleOk(l))throw new Error("divná data");ISS.l=l;ISS.at=Date.now();try{localStorage.setItem("iss",JSON.stringify({at:ISS.at,l}))}catch(e){}if(scr==="sky"&&!held)draw();return}catch(e){L("ISS: "+e.message)}finally{clearTimeout(t)}}}
+/* SGP4 pro nízké dráhy (Vallado, WGS72); vrací funkci: čas v ms → poloha v km (TEME) */
+function sgp4(l){const[a,b]=l,R=Math.PI/180,X2=2*Math.PI,re=6378.135,ke=60/Math.sqrt(re**3/398600.8),j2=.001082616,j3=-.00000253881,j4=-.00000165597,j3j2=j3/j2,ex=x=>+((x[0]==="-"?"-":"")+"."+x.slice(1,6).trim()+"e"+x.slice(6).trim());
+  const yy=+a.slice(18,20),ep=Date.UTC(yy<57?2000+yy:1900+yy,0,1)+(+a.slice(20,32)-1)*DAY,bs=ex(a.slice(53,61)),i0=+b.slice(8,16)*R,O0=+b.slice(17,25)*R,e0=+("."+b.slice(26,33).trim()),w0=+b.slice(34,42)*R,M0=+b.slice(43,51)*R,nk=+b.slice(52,63)*X2/1440;
+  const c=Math.cos(i0),s=Math.sin(i0),c2=c*c,x3=3*c2-1,b2=1-e0*e0,be=Math.sqrt(b2),ak=(ke/nk)**(2/3),d1=.75*j2*x3/(be*b2);let d=d1/(ak*ak);const ad=ak*(1-d*d-d*(1/3+134*d*d/81));d=d1/(ad*ad);const n0=nk/(1+d),a0=(ke/n0)**(2/3),po=a0*b2,rp=a0*(1-e0),per=(rp-1)*re;
+  let sf=78/re+1,qz=(42/re)**4;if(per<156){const q=per<98?20:per-78;sf=q/re+1;qz=((120-q)/re)**4}
+  const pi=1/(po*po),ts=1/(a0-sf),et=a0*e0*ts,e2=et*et,ee=e0*et,ps=Math.abs(1-e2),cf=qz*ts**4,cf1=cf/ps**3.5,C2=cf1*n0*(a0*(1+1.5*e2+ee*(4+e2))+.375*j2*ts/ps*x3*(8+3*e2*(8+e2))),C1=bs*C2,C3=e0>1e-4?-2*cf*ts*j3j2*n0*s/e0:0,m1=1-c2,C4=2*n0*cf1*a0*b2*(et*(2+.5*e2)+e0*(.5+2*e2)-j2*ts/(a0*ps)*(-3*x3*(1-2*ee+e2*(1.5-.5*ee))+.75*m1*(2*e2-ee*(1+e2))*Math.cos(2*w0))),C5=2*cf1*a0*b2*(1+2.75*(e2+ee)+ee*e2);
+  const c4=c2*c2,t1=1.5*j2*pi*n0,t2=.5*t1*j2*pi,t3=-.46875*j4*pi*pi*n0,md=n0+.5*t1*be*x3+.0625*t2*be*(13-78*c2+137*c4),wd=-.5*t1*(1-5*c2)+.0625*t2*(7-114*c2+395*c4)+t3*(3-36*c2+49*c4),xh=-t1*c,Od=xh+(.5*t2*(4-19*c2)+2*t3*(3-7*c2))*c,om=bs*C3*Math.cos(w0),xm=e0>1e-4?-2/3*cf*bs/ee:0,Oc=3.5*b2*xh*C1,T2=1.5*C1,xl=-.25*j3j2*s*(3+5*c)/(1+c),ay=-.5*j3j2*s,dm=(1+et*Math.cos(M0))**3,sm=Math.sin(M0),x7=7*c2-1,simp=rp<220/re+1;
+  let D2=0,D3=0,D4=0,T3=0,T4=0,T5=0;if(!simp){const q=C1*C1;D2=4*a0*ts*q;const t=D2*ts*C1/3;D3=(17*a0+sf)*t;D4=.5*t*a0*ts*(221*a0+31*sf)*C1;T3=D2+2*q;T4=.25*(3*D3+C1*(12*D2+10*q));T5=.2*(3*D4+12*C1*D3+6*D2*D2+15*q*(2*D2+q))}
+  return ms=>{const t=(ms-ep)/6e4,q=t*t;let M=M0+md*t,w=w0+wd*t;const O=O0+Od*t+Oc*q;let ta=1-C1*t,te=bs*C4*t,tl=T2*q;if(!simp){const k=om*t+xm*((1+et*Math.cos(M))**3-dm);M+=k;w-=k;ta-=D2*q+D3*q*t+D4*q*q;te+=bs*C5*(Math.sin(M)-sm);tl+=T3*q*t+q*q*(T4+t*T5)}
+    const A=a0*ta*ta,e=Math.max(e0-te,1e-6);M+=n0*tl;const ax=e*Math.cos(w),z=1/(A*(1-e*e)),yn=e*Math.sin(w)+z*ay,u=(M+w+z*xl*ax)%X2;let E=u,sE,cE;for(let k=0;k<10;k++){sE=Math.sin(E);cE=Math.cos(E);const g=(u-yn*cE+ax*sE-E)/(1-cE*ax-sE*yn);E+=Math.max(-.95,Math.min(.95,g));if(Math.abs(g)<1e-12)break}
+    sE=Math.sin(E);cE=Math.cos(E);const ec=ax*cE+yn*sE,es=ax*sE-yn*cE,el=ax*ax+yn*yn,pl=A*(1-el),r=A*(1-ec),bl=Math.sqrt(1-el),k=es/(1+bl),su=A/r*(sE-yn-ax*k),cu=A/r*(cE-ax+yn*k),s2=2*su*cu,k2=1-2*su*su,v=.5*j2/pl,y=v/pl,mr=r*(1-1.5*y*bl*x3)+.5*v*m1*k2,U=Math.atan2(su,cu)-.25*y*x7*s2,N=O+1.5*y*c*s2,I=i0+1.5*y*c*s*k2,sU=Math.sin(U),cU=Math.cos(U),sN=Math.sin(N),cN=Math.cos(N),cI=Math.cos(I),f=mr*re;
+    return[f*(cN*cU-sN*cI*sU),f*(sN*cU+cN*cI*sU),f*Math.sin(I)*sU]}}
+/* hvězdný čas Greenwiche v radiánech */
+const gmst=ms=>{const d=ms/DAY-10957.5,t=d/36525;return((280.46061837+360.98564736629*d+.000387933*t*t)%360)*Math.PI/180};
+/* přelety viditelné okem: stanice nad 10°, tady tma, nahoře na ni ještě svítí Slunce; jen ty, co vyletí aspoň na 25° */
+function issPass(p,l,a,b){const f=sgp4(l),A=Astronomy,o=obs(p),R=Math.PI/180,sl=Math.sin(p.lat*R),cl=Math.cos(p.lat*R),N=6378.137/Math.sqrt(1-.00669438*sl*sl),px=(N+.3)*cl,pz=(N*(1-.00669438)+.3)*sl,out=[];let c=null;
+  const look=t=>{const v=f(t),h=gmst(t)+p.lon*R,ch=Math.cos(h),sh=Math.sin(h),x=v[0]*ch+v[1]*sh-px,e=-v[0]*sh+v[1]*ch,z=v[2]-pz,u=x*cl+z*sl,n=-x*sl+z*cl;return{v,t,el:Math.atan2(u,Math.hypot(e,n))/R,az:(Math.atan2(e,n)/R+360)%360}};
+  const lit=q=>{const T=new Date(q.t);if(altOf("Sun",T,o)>-5)return 0;const s=A.Equator("Sun",T,o,true,false),r=s.ra*15*R,d=s.dec*R,[x,y,z]=q.v,g=x*Math.cos(d)*Math.cos(r)+y*Math.cos(d)*Math.sin(r)+z*Math.sin(d);return g>0||Math.hypot(x,y,z)**2-g*g>6378**2},end=()=>{if(c&&c.m.el>=25&&c.b.t-c.a.t>=6e4)out.push(c);c=null};
+  for(let t=a;t<b;){const q=look(t);if(q.el<-15){end();t+=q.el<-40?3e5:6e4;continue}if(q.el>=10&&lit(q)){if(!c)c={a:q,b:q,m:q};c.b=q;if(q.el>c.m.el)c.m=q}else end();t+=1e4}
+  end();return out}
+/* jeden řádek: nejbližší přelet a pod ním časy dalších; dál než 5 dní ani se starou dráhou se nehádá */
+function skyIss(p){if(!ISS.l)return[];const z=tzOf(p),n=Date.now(),yy=+ISS.l[0].slice(18,20),ep=Date.UTC(2000+yy,0,1)+(+ISS.l[0].slice(20,32)-1)*DAY,h0=Math.floor(n/HR)*HR;if(n-ep>7*DAY||ep-n>3*DAY)return[];const P_=once(["i",key(p),ISS.l[0],h0].join(),()=>issPass(p,ISS.l,h0-HR/4,Math.min(h0+5*DAY,ep+8*DAY))).filter(x=>x.b.t>n);if(!P_.length)return[];
+  const x=P_[0],H=t=>tHM(t,z),d=tDay(x.a.t,z),r=P_.slice(1,4).map(q=>{const e=tDay(q.a.t,z);return(e===d?"":fmt("cs-CZ",{timeZone:z,weekday:"short"}).format(q.a.t)+" ")+H(q.a.t)});
+  return[{t0:x.a.t,t1:x.b.t,d,iss:1,ti:"Přelet stanice ISS",tx:`Od ${H(x.a.t)} do ${H(x.b.t)}, objeví se ${na(x.a.az)}, nejvýš bude ${x.m.el>75?"skoro nad hlavou":na(x.m.az)}. Jasný bod, který letí a nebliká.${r.length?` Další: ${r.join(", ")}.`:""}`}]}
 /* seznam na Obloze: 3 měsíce, z pozdějších jen velká zatmění */
-function skyList(p){const n=Date.now(),t=(f,q)=>{try{return f(p)}catch(e){L(q+": "+e.message);return[]}};return[...skyEv(p).filter(e=>e.t0<n+92*DAY||e.vel),...t(skyMore,"zajímavosti"),...t(skyNat,"příroda")].filter(e=>e.t1>n).sort((a,b)=>a.t0-b.t0)}
+function skyList(p){const n=Date.now(),t=(f,q)=>{try{return f(p)}catch(e){L(q+": "+e.message);return[]}};return[...skyEv(p).filter(e=>e.t0<n+92*DAY||e.vel),...t(skyMore,"zajímavosti"),...t(skyNat,"příroda"),...t(skyIss,"ISS")].filter(e=>e.t1>n).sort((a,b)=>a.t0-b.t0)}
 /* oblačnost jen na 7 dní, dál by to byla věštba */
 function cloudT(p,a,b){const h=(C(p).data||{}).hourly;if(!h||!h.cloud_cover||a>Date.now()+7*DAY)return"";const v=h.cloud_cover.filter((x,k)=>x!=null&&h.time[k]*1000>a-HR&&h.time[k]*1000<=b);if(!v.length)return"";const m=v.reduce((x,y)=>x+y,0)/v.length;return m<30?"Má být jasno.":m<70?"Místy budou mraky.":"Asi bude zataženo."}
 const KPU="https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json",KP={at:0,try:0,r:[]};
@@ -443,7 +474,7 @@ function skyV(){const p=P(),h=head("Obloha");if(!p||!window.Astronomy)return h+`
   ${show?`<div class="card" style="padding:14px 18px"><div class="bar"><b style="font-weight:600">Polární záře dnes v noci</b><span ${a.ok?'style="color:var(--mk);font-weight:600"':'class="mu"'}>${a.ok?"možná":a.near?"malá šance":"bez šance"}</span></div>
   <div class="kp" aria-hidden="true">${[...Array(9)].map((_,i)=>`<i class="${i<Math.round(a.k)?"on":""}"></i>`).join("")}</div><p class="s mu">Síla ${Math.round(a.k)} z 9. ${a.need>9.4?"Tady vidět nebývá.":`Tady bývá vidět od ${Math.round(a.need)}.`}${n2.length?` Další noci nejvýš ${Math.round(Math.max(...n2))}.`:""} ${cl}</p></div>`:""}
   <h2>Co tě čeká</h2><div class="card list">${E.map(e=>`<div class="ev ${e.big?"big":""}"><time>${e.t0<n?"teď":dmT(e.d,e.t0>n+330*DAY?0:e.d.slice(0,4))}</time><span><b>${e.ti}</b><span class="s mu" style="display:block">${e.tx}${e.w?"":" "+cloudT(p,e.t0,e.t1)}</span></span></div>`).join("")}</div>
-  <p class="s mu">Platí pro ${esc(p.name)}, ukazuju jen to, co je odtud vidět.${show?" Polární záře podle NOAA je jen odhad.":""}</p>`}
+  <p class="s mu">Platí pro ${esc(p.name)}, ukazuju jen to, co je odtud vidět.${E.some(e=>e.iss)?" Přelet ISS se může o minutu posunout.":ISS.l?"":" Dráhu ISS se zatím nepovedlo stáhnout."}${show?" Polární záře podle NOAA je jen odhad.":""}</p>`}
 /* východ a západ Slunce v daném dni; na severu může v zimě nebo v létě chybět */
 function sunDay(p,iso){const z=tzOf(p);return once(["s",key(p),z,iso].join(),()=>{const A=Astronomy,o=obs(p),m=dayMs(iso,z),e=dayMs(tDay(m+30*HR,z),z),in_=x=>x&&+x.date<e?+x.date:null,D=new Date(m);
   const R=in_(A.SearchRiseSet("Sun",o,1,D,1)),W=in_(A.SearchRiseSet("Sun",o,-1,D,1)),tw=(dir,t)=>{const x=t?A.SearchAltitude("Sun",o,dir,new Date(dir>0?t-4*HR:t),.17,-6):null;return x?+x.date:null};return{R,W,a:tw(1,R),b:tw(-1,W),up:altOf("Sun",new Date(m+12*HR),o)>0}})}
