@@ -80,7 +80,8 @@ textarea{width:100%;height:46vh;border-radius:16px;border:1.5px solid var(--ln);
 <script>
 "use strict";
 const APP=window.PocasarApp||null,GH="Darkwest21/pocasar";
-const CHLOG=[["25","29. 12. 2026",["Když prší, je pod mrakem síla deště: kapky 1 až 5 a přibližné mm/h podle radaru"]],
+const CHLOG=[["26","30. 12. 2026",["Polární záře je na Obloze vidět, jen když má aspoň malou šanci"]],
+["25","29. 12. 2026",["Když prší, je pod mrakem síla deště: kapky 1 až 5 a přibližné mm/h podle radaru"]],
 ["24","29. 12. 2026",["Východ a západ Slunce je nahoře pod ikonou počasí, vedle Měsíce, z hodin zmizel"]],
 ["23","28. 12. 2026",["Nad přehledem dnů je jednou větou, kdy se počasí změní: oteplení, ochlazení, víc slunce, mraků nebo srážek"]],
 ["22","28. 12. 2026",["Východ a západ Slunce přímo mezi hodinami, u všech dnů","Na Obloze karta Slunce: kolik zbývá světla, délka dne a kdy se setmí"]],
@@ -400,12 +401,12 @@ function skyLine(p){if(!window.Astronomy)return"";try{const m=moonOf(p),n=Date.n
 function skyRow(p){const m=skyLine(p);if(!m)return"";let u="";try{const z=tzOf(p),x=sunDay(p,tDay(Date.now(),z)),q=[[x.R,1,"východ"],[x.W,0,"západ"]].filter(e=>e[0]);if(q.length)u=`<button class="sunr" data-go="sky" aria-label="Slunce: ${q.map(e=>e[2]+" "+tHM(e[0],z)).join(", ")}">${q.map(e=>`<span>${sunI(e[1])}${tHM(e[0],z)}</span>`).join("")}</button>`}catch(e){L("slunce: "+e.message)}return`<div class="skr">${m}${u}</div>`}
 function skyV(){const p=P(),h=head("Obloha");if(!p||!window.Astronomy)return h+`<p>Výpočty oblohy se nenačetly. Zkus appku zavřít a otevřít.</p>`;const m=moonOf(p),z=tzOf(p),n=Date.now(),td=tDay(n,z),y=td.slice(0,4),a=auro(p),fd=tDay(m.full,z),E=skyEv(p).filter(e=>e.t1>n);
   const rs=m.rise&&m.set?(m.up?`Zapadá ${tHM(m.set,z)}, vychází ${tHM(m.rise,z)}`:`Vychází ${tHM(m.rise,z)}, zapadá ${tHM(m.set,z)}`):"",wd=fmt("cs-CZ",{timeZone:z,weekday:"long"}).format(m.full);
-  const n2=[1,2].map(i=>{const q=nightOf(p,(a.n?a.n[0]:n)+HR+i*DAY);return kpIn(q)}).filter(x=>x>=0),cl=a.n?cloudT(p,a.n[0],a.n[1]):"";
+  const n2=[1,2].map(i=>{const q=nightOf(p,(a.n?a.n[0]:n)+HR+i*DAY);return kpIn(q)}).filter(x=>x>=0),cl=a.n?cloudT(p,a.n[0],a.n[1]):"",/* záře jen když má dnes nebo v dalších dvou nocích aspoň malou šanci */show=Math.max(a.k,...n2)>=a.need-1.34;
   return h+sunCard(p)+`<div class="card" style="padding:18px;display:flex;gap:18px;align-items:center">${moonS(92,m.f,m.wax,p.lat<0)}<div><b style="font-size:20px;font-weight:600">${["Nov","První čtvrť",m.sup?"Superúplněk":"Úplněk","Poslední čtvrť"][m.qt]||(m.wax?"Dorůstající Měsíc":"Ubývající Měsíc")}</b><div class="mu" style="font-size:15px;line-height:1.5;margin-top:2px">Svítí ze ${pct(m.f*100)}${rs?"<br>"+rs:""}<br>Úplněk ${fd===td?"dnes":wd+" "+dmT(fd,fd.slice(0,4))} v ${tHM(m.full,z)}</div></div></div>
-  <div class="card" style="padding:14px 18px"><div class="bar"><b style="font-weight:600">Polární záře dnes v noci</b><span ${a.ok?'style="color:var(--mk);font-weight:600"':'class="mu"'}>${a.k<0?"nevím":a.ok?"možná":a.near?"malá šance":"bez šance"}</span></div>
-  ${a.k<0?`<p class="s mu" style="margin-top:8px">${APP?KP.at?"Na dnešní noc předpověď není.":"Předpověď se zatím nepovedlo načíst.":"Funguje jen v appce v telefonu."}</p>`:`<div class="kp" aria-hidden="true">${[...Array(9)].map((_,i)=>`<i class="${i<Math.round(a.k)?"on":""}"></i>`).join("")}</div><p class="s mu">Síla ${Math.round(a.k)} z 9. ${a.need>9.4?"Tady vidět nebývá.":`Tady bývá vidět od ${Math.round(a.need)}.`}${n2.length?` Další noci nejvýš ${Math.round(Math.max(...n2))}.`:""} ${cl}</p>`}</div>
+  ${show?`<div class="card" style="padding:14px 18px"><div class="bar"><b style="font-weight:600">Polární záře dnes v noci</b><span ${a.ok?'style="color:var(--mk);font-weight:600"':'class="mu"'}>${a.ok?"možná":a.near?"malá šance":"bez šance"}</span></div>
+  <div class="kp" aria-hidden="true">${[...Array(9)].map((_,i)=>`<i class="${i<Math.round(a.k)?"on":""}"></i>`).join("")}</div><p class="s mu">Síla ${Math.round(a.k)} z 9. ${a.need>9.4?"Tady vidět nebývá.":`Tady bývá vidět od ${Math.round(a.need)}.`}${n2.length?` Další noci nejvýš ${Math.round(Math.max(...n2))}.`:""} ${cl}</p></div>`:""}
   <h2>Co tě čeká</h2><div class="card list">${E.map(e=>`<div class="ev ${e.big?"big":""}"><time>${dmT(e.d,e.t0>n+330*DAY?0:e.d.slice(0,4))}</time><span><b>${e.ti}</b><span class="s mu" style="display:block">${e.tx} ${cloudT(p,e.t0,e.t1)}</span></span></div>`).join("")}</div>
-  <p class="s mu">Platí pro ${esc(p.name)}, ukazuju jen to, co je odtud vidět. Polární záře podle NOAA je jen odhad.</p>`}
+  <p class="s mu">Platí pro ${esc(p.name)}, ukazuju jen to, co je odtud vidět.${show?" Polární záře podle NOAA je jen odhad.":""}</p>`}
 /* východ a západ Slunce v daném dni; na severu může v zimě nebo v létě chybět */
 function sunDay(p,iso){const z=tzOf(p);return once(["s",key(p),z,iso].join(),()=>{const A=Astronomy,o=obs(p),m=dayMs(iso,z),e=dayMs(tDay(m+30*HR,z),z),in_=x=>x&&+x.date<e?+x.date:null,D=new Date(m);
   const R=in_(A.SearchRiseSet("Sun",o,1,D,1)),W=in_(A.SearchRiseSet("Sun",o,-1,D,1)),tw=(dir,t)=>{const x=t?A.SearchAltitude("Sun",o,dir,new Date(dir>0?t-4*HR:t),.17,-6):null;return x?+x.date:null};return{R,W,a:tw(1,R),b:tw(-1,W),up:altOf("Sun",new Date(m+12*HR),o)>0}})}
