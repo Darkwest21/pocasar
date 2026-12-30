@@ -191,6 +191,20 @@ with sync_playwright() as p:
     for w in (320, 390): g.set_viewport_size({"width": w, "height": 844}); g.evaluate("draw()"); assert g.evaluate("document.documentElement.scrollWidth<=innerWidth&&document.querySelector('.skl').getBoundingClientRect().top>=document.querySelector('.hero>svg').getBoundingClientRect().bottom-16"), w
     st["kp"] = -1; g.evaluate("KP.at=0;KP.try=0;kpLoad()"); g.wait_for_function("!document.querySelector('.skl.sig')")
     assert g.evaluate("(()=>{const a=window.Astronomy;window.Astronomy=undefined;draw();const h=!!document.querySelector('.t')&&!document.querySelector('.skl');go('sky');const t=$('#app').innerText.includes('nenačetly');window.Astronomy=a;go('home');return h&&t})()")
+    # další zajímavosti; časy a vzdálenosti nezávisle ověřené (PyEphem)
+    X = g.evaluate("""()=>{const w=Date.now,p={lat:49.71,lon:14.9,name:'V'},at=(s,f)=>{Date.now=()=>Date.parse(s);try{return f()}finally{Date.now=w}},ls=(q)=>skyList(q).map(e=>e.d+' '+e.ti+' | '+e.tx);S.cache[key(p)]={data:{timezone:'Europe/Prague'}};const o={};
+      for(const s of['2026-12-30T12:45Z','2027-04-01T12:00Z','2027-06-20T12:00Z','2027-10-01T12:00Z'])o[s]=at(s,()=>ls(p));
+      const far=[];for(let d=0;d<730;d+=9){const t=Date.parse('2026-12-30T11:00Z')+d*864e5;const l=at(new Date(t).toISOString(),()=>skyList(p));if(l.length<4||l.length>16||l.some(e=>!(e.t0<t+92*864e5||e.vel)||!(e.t1>t)||/NaN|undefined|Invalid/.test(e.tx+e.d)))far.push(new Date(t).toISOString()+' '+l.length)}
+      const N=Date.parse('2027-04-07T06:00Z'),h=(f)=>{const r={time:[],weather_code:[],temperature_2m:[],precipitation_probability:[],precipitation:[],cloud_cover:[],is_day:[]};for(let k=0;k<96;k++){const l=(k+8)%24;r.time.push(N/1000+k*3600);r.is_day.push(+(l>6&&l<20));const x={weather_code:2,temperature_2m:8,precipitation_probability:5,precipitation:0,cloud_cover:50,...f(k)};for(const q in x)r[q].push(x[q])}return r},nat=f=>{S.cache[key(p)]={data:{timezone:'Europe/Prague',hourly:h(f)}};return at('2027-04-07T06:00Z',()=>skyNat(p).map(e=>e.d+' '+e.ti+' | '+e.tx))};
+      const rain=k=>k===9?{precipitation_probability:70,precipitation:1}:{},r=[nat(rain),nat(k=>({...rain(k),cloud_cover:100})),nat(k=>({...rain(k),cloud_cover:null})),nat(k=>k===20||k===21?{precipitation_probability:90,precipitation:1}:{}),nat(k=>({...rain(k),temperature_2m:0})),
+        nat(k=>k>43&&k<50?{weather_code:48,temperature_2m:-3}:{}),nat(k=>k>19&&k<25?{weather_code:45}:{}),nat(()=>({cloud_cover:5})),nat(()=>({}))];
+      delete S.cache[key(p)];return{o,far,r,w:[[90,0],[-90,0],[0,179.99],[-54.8,-68.3],[69.6,18.9]].map(([lat,lon])=>at('2026-12-30T12:45Z',()=>skyList({lat,lon,name:'x'}).length))}}""")
+    has = lambda k, *a: all(any(N(x).startswith(t) or t in N(x) for x in X["o"][k]) for t in a)
+    assert has("2026-12-30T12:45Z", "2027-01-03 Slunce nejblíž", "2027-01-03 Venuše jako jitřenka", "2027-01-04 Kvadrantidy", "2027-01-22 Superúplněk", "2027-01-24 Měsíc u Jupiteru", "2027-02-03 Merkur", "2027-02-11 Jupiter", "2027-02-19 Mars", "2027-03-20 Začíná jaro", "21:24", "2027-03-28 Začíná letní čas", "2027-08-02 Zatmění Slunce"), X["o"]
+    assert not has("2026-12-30T12:45Z", "Lyridy") and not has("2026-12-30T12:45Z", "2028-01-12") and has("2027-06-20T12:00Z", "Noční svítící oblaka", "Začíná léto") and has("2027-10-01T12:00Z", "2027-10-31 Končí letní čas", "Leonidy", "Saturn", "Ursidy"), X["o"]
+    assert not X["far"], X["far"][:4]; assert min(X["w"]) >= 3, X["w"]
+    R = [[N(x) for x in q] for q in X["r"]]; assert R[0] == ["2027-04-07 Šance na duhu | Mezi 16:00 a 17:00 přeháňka a do toho slunce. Koukej na severovýchod, zády ke Slunci."] and R[1] == R[2] == R[3] == R[4] == R[8] == [], R
+    assert len(R[5]) == 1 and "jinovatka" in R[5][0] and len(R[6]) == 1 and " Mlha |" in R[6][0] and len(R[7]) == 1 and "Dobrá noc na hvězdy" in R[7][0], R
     # Slunce: časy proti nezávislému výpočtu (NOAA vzorec), místo v hodinách, posouvání dnů i se vloženými políčky
     import math
     def noaa(d, lat, lon, up):
