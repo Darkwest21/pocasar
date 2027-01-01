@@ -66,7 +66,9 @@ with sync_playwright() as p:
         if not st["ok"]: return route.abort()
         H = {"Access-Control-Allow-Origin": "*"}
         if "/v1/forecast" in u and "previous-runs" not in u:
-            st["n"] += 1; st["url"] = u
+            # porovnání zdrojů (bez current=) se počítá zvlášť: v zimě si ho úvod stahuje sám kvůli „sníh, nebo déšť“
+            if "current=" not in u: st["cv"] = st.get("cv", 0) + 1; st["curl"] = u
+            else: st["n"] += 1; st["url"] = u
             return route.fulfill(json=multi(u) if "&models=" in u else fc(), headers=H, status=st["code"])
         if "opendata.chmi.cz/meteorology/climate" in u or "previous-runs" in u:
             st.setdefault("acc", []).append(u); c, body = (prev if "previous" in u else chmi)(u); return route.fulfill(status=c, body=body, headers=H)
@@ -217,6 +219,17 @@ with sync_playwright() as p:
     I = g.evaluate("""([l,ref])=>{const f=sgp4(l),e=Math.max(...ref.map(([t,...r])=>Math.hypot(...f(t).map((x,i)=>x-r[i])))),w=Date.now,p={lat:49.71,lon:14.9,name:'V'};S.cache[key(p)]={data:{timezone:'Europe/Prague'}};ISS.l=l;
       const at=s=>{Date.now=()=>Date.parse(s);try{return skyList(p).filter(e=>e.iss).map(e=>e.d+' '+e.tx)}finally{Date.now=w}},r=[at('2026-12-30T13:00Z'),at('2027-01-09T12:00Z'),at('2026-12-20T12:00Z')];ISS.l=null;delete S.cache[key(p)];return{e,r}}""", [TLE, [[1798633540000, -3299.48, -2669.35, 5293.29], [1798800000000, -4579.83, 2743.34, 4195.22], [1799065540000, 3653.74, 2927.13, -4935.87]]])
     assert I["e"] < .02 and I["r"][1:] == [[], []] and len(I["r"][0]) == 1 and N(I["r"][0][0]).startswith("2026-12-31 Od 6:22 do 6:27, objeví se na západě, nejvýš bude na severu.") and "Další: pá 5:36, pá 7:09, so 6:22." in N(I["r"][0][0]), I
+    # déšť × sníh × ledovka: druh srážek, centimetry, řádek v kartě a hlasování zdrojů
+    assert g.evaluate("[ptype(.7,1,71,-2),ptype(0,1,61,3),ptype(0,1,61,0),ptype(0,.5,66,1),ptype(null,0,3,-3),ptype(null,0,3,5),ptype(undefined,1,73,0),ptype(.1,2,61,2)].join('')") == "sriisrsr"
+    W = g.evaluate("""()=>{const t0=Math.floor(Date.now()/36e5)*3600,p={lat:49.71,lon:14.9,name:'V'},K=key(p),n=48,A=f=>[...Array(n)].map((_,k)=>f(k)),old=S.cache[K];
+      const h={time:A(k=>t0+k*3600),temperature_2m:A(()=>-1),precipitation_probability:A(k=>k>=4&&k<7?80:0),precipitation:A(k=>k>=4&&k<7?1:0),snowfall:A(k=>k>=4&&k<7?.7:0),weather_code:A(k=>k>=4&&k<7?73:3),is_day:A(()=>0)};
+      const data={utc_offset_seconds:3600,timezone:'Europe/Prague',current:{time:t0,temperature_2m:-1,weather_code:3,is_day:0},hourly:h,daily:{time:[t0-t0%86400-3600],weather_code:[73],temperature_2m_max:[0],temperature_2m_min:[-3],precipitation_probability_max:[80]}};
+      S.cache[K]={at:Date.now(),data};const txt=()=>{const d=document.createElement('div');d.innerHTML=coldLine(p);return d.textContent.replace(/\u00a0/g,' ')};const out=[];VT[K]=Date.now();delete CM.f[K];
+      const v=view(data,Date.now()/1000);out.push(v.hours[3].mm.replace(/\u00a0/g,' ')+' '+v.hours[3].k,txt());
+      const src=rain=>({mm:h.precipitation,cm:rain?A(()=>0):h.snowfall,c:A(()=>rain?61:73)}),F=r=>({at:Date.now(),h:{t:h.time,v:A(()=>[[],A(()=>rain_t(r))]).slice(0,7),x:[0,1,2,3,4,5,6].map(i=>src(i&&i<=r))},d:[]}),rain_t=r=>r?2:-1;
+      for(const r of[1,5,3]){CM.f[K]=F(r);out.push(txt())}h.weather_code=A(()=>66);h.snowfall=A(()=>0);delete CM.f[K];out.push(txt());h.temperature_2m=A(()=>12);h.weather_code=A(()=>61);out.push(txt());
+      delete CM.f[K];if(old)S.cache[K]=old;else delete S.cache[K];return out}""")
+    assert W[0] == "0,7 cm snow" and re.fullmatch(r"Od \d+:00 spíš sníh, asi 2,1 cm", W[1]) and "shodne se 5 z 6 zdrojů" in W[2] and "spíš sníh" in W[2] and "spíš déšť" in W[3] and "5 z 6" in W[3] and "déšť nebo sníh" in W[4] and "zdroje 3 : 3" in W[4] and "spíš déšť" in W[5] and "ledovku" in W[5] and W[6] == "", W
     # Slunce: časy proti nezávislému výpočtu (NOAA vzorec), místo v hodinách, posouvání dnů i se vloženými políčky
     import math
     def noaa(d, lat, lon, up):
@@ -316,17 +329,17 @@ with sync_playwright() as p:
     g.click("text=Zdroj předpovědi"); g.uncheck("[data-src=ecmwf_ifs025]"); g.uncheck("[data-src=icon_seamless]"); assert g.is_checked("[data-src='']")
     g.evaluate("pocBack()"); g.wait_for_timeout(150); assert "models" not in st["url"] and "Automaticky" in T(); g.clock.run_for(61000)
     # porovnání zdrojů: jeden dotaz, shoda a neshoda
-    n = st["n"]; g.click("text=Porovnání zdrojů"); g.wait_for_selector(".cmp"); assert st["n"] == n + 1 and st["url"].count("seamless") == 4
+    g.evaluate("CM.f={}"); n = st.get("cv", 0); g.click("text=Porovnání zdrojů"); g.wait_for_selector(".cmp"); assert st["cv"] == n + 1 and st["curl"].count("seamless") == 4
     assert g.locator(".cmp>div").count() == 7 and "Zdroje se neshodnou: srážky od 70 do 130" in T().replace("\u00a0", " "), T()
     assert "používáš" in T(".cmp>div >> nth=0"); g.click("[aria-label='Další den']"); assert "Úterý 22. 12." in T(".dn"); shot("70-cmp")
     for _ in range(4): g.click("[aria-label='Další den']")
-    assert "tak daleko nevidí" in T(".cmp>div >> nth=3"); assert st["n"] == n + 1; g.evaluate("dsel=''")
+    assert "tak daleko nevidí" in T(".cmp>div >> nth=3"); assert st["cv"] == n + 1; g.evaluate("dsel=''")
     # po hodinách: od teď aspoň 24 hodin přes půlnoc, čísla z hodiny k+1
     g.click("text=Po hodinách"); H = g.locator(".hc thead th").all_inner_texts(); assert H[1:4] == ["Teď", "23:00", "Út"] and len(H) == 25, H
     R1 = lambda i: [t.replace("\u00a0", " ").split("\n")[0] for t in g.locator(".hc tbody tr").nth(i).locator("td").all_inner_texts()]
     assert R1(0)[:3] == ["23 %", "24 %", "25 %"] and R1(1)[0] == "33 %" and g.locator(".hc tbody tr").count() == 7
     assert "Nejvíc se neshodnou teď: 23 až 83 %" in T().replace("\u00a0", " "), T(); assert g.locator(".hc th.on").inner_text() == "Automatika"; shot("80-hodiny")
-    g.click("[aria-label='Další den']"); H = g.locator(".hc thead th").all_inner_texts(); assert H[1:3] == ["Út", "01:00"] and len(H) == 25 and st["n"] == n + 1, H
+    g.click("[aria-label='Další den']"); H = g.locator(".hc thead th").all_inner_texts(); assert H[1:3] == ["Út", "01:00"] and len(H) == 25 and st["cv"] == n + 1, H
     for w in (320, 390): g.set_viewport_size({"width": w, "height": 844}); assert g.evaluate("document.documentElement.scrollWidth<=innerWidth"), w
     g.click("text=Celý den"); g.evaluate("dsel='';CM.f[key(P())].d.forEach(x=>x.v[5][0]=100);draw()"); hh = [b["height"] for b in (e.bounding_box() for e in g.locator(".cmp>div").all())]; assert max(hh) - min(hh) < 2, hh
     # přesnost proti měření: přeskočí stanici bez teplot, spočítá trefené dny a chybu teploty
