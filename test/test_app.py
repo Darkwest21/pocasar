@@ -208,7 +208,7 @@ with sync_playwright() as p:
       delete S.cache[key(p)];return{o,far,r,w:[[90,0],[-90,0],[0,179.99],[-54.8,-68.3],[69.6,18.9]].map(([lat,lon])=>at('2026-12-30T12:45Z',()=>skyList({lat,lon,name:'x'}).length))}}""")
     has = lambda k, *a: all(any(N(x).startswith(t) or t in N(x) for x in X["o"][k]) for t in a)
     assert has("2026-12-30T12:45Z", "2027-01-03 Slunce nejblíž", "2027-01-03 Venuše jako jitřenka", "2027-01-04 Kvadrantidy", "2027-01-22 Superúplněk", "2027-01-24 Měsíc u Jupiteru", "2027-02-03 Merkur", "2027-02-11 Jupiter", "2027-02-19 Mars", "2027-03-20 Začíná jaro", "21:24", "2027-03-28 Začíná letní čas", "2027-08-02 Zatmění Slunce"), X["o"]
-    assert not has("2026-12-30T12:45Z", "Lyridy") and not has("2026-12-30T12:45Z", "2028-01-12") and has("2027-06-20T12:00Z", "Noční svítící oblaka", "Začíná léto") and has("2027-10-01T12:00Z", "2027-10-31 Končí letní čas", "Leonidy", "Saturn", "Ursidy"), X["o"]
+    assert not has("2026-12-30T12:45Z", "Lyridy") and not has("2026-12-30T12:45Z", "2028-01-12") and has("2027-06-20T12:00Z", "Noční svítící oblaka", "Nejdelší den v roce") and has("2027-10-01T12:00Z", "2027-10-31 Končí letní čas", "Leonidy", "Saturn", "Ursidy"), X["o"]
     assert not X["far"], X["far"][:4]; assert min(X["w"]) >= 3, X["w"]
     R = [[N(x) for x in q] for q in X["r"]]; assert R[0] == ["2027-04-07 Šance na duhu | Mezi 16:00 a 17:00 přeháňka a do toho slunce. Koukej na severovýchod, zády ke Slunci."] and R[1] == R[2] == R[3] == R[4] == R[8] == [], R
     assert len(R[5]) == 1 and "jinovatka" in R[5][0] and len(R[6]) == 1 and " Mlha |" in R[6][0] and len(R[7]) == 1 and "Dobrá noc na hvězdy" in R[7][0], R
@@ -230,6 +230,18 @@ with sync_playwright() as p:
       for(const r of[1,5,3]){CM.f[K]=F(r);out.push(txt())}h.weather_code=A(()=>66);h.snowfall=A(()=>0);delete CM.f[K];out.push(txt());h.temperature_2m=A(()=>12);h.weather_code=A(()=>61);out.push(txt());
       delete CM.f[K];if(old)S.cache[K]=old;else delete S.cache[K];return out}""")
     assert W[0] == "0,7 cm snow" and re.fullmatch(r"Od \d+:00 spíš sníh, asi 2,1 cm", W[1]) and "shodne se 5 z 6 zdrojů" in W[2] and "spíš sníh" in W[2] and "spíš déšť" in W[3] and "5 z 6" in W[3] and "déšť nebo sníh" in W[4] and "zdroje 3 : 3" in W[4] and "spíš déšť" in W[5] and "ledovku" in W[5] and W[6] == "", W
+    # sluníčko: nejkratší/nejdelší den, dobré zprávy, řádek na úvodu
+    S_ = g.evaluate("""()=>{const t0=Math.floor(Date.now()/36e5)*3600,p={lat:49.71,lon:14.9,name:'V'},K=key(p),old=S.cache[K],n=240,A=f=>[...Array(n)].map((_,k)=>f(k)),out={};
+      const day0=Date.parse(tDay(Date.now(),'Europe/Prague')+'T00:00Z')/1000-3600;
+      const mk=su=>({utc_offset_seconds:3600,timezone:'Europe/Prague',current:{time:t0,temperature_2m:1,weather_code:3,is_day:0},hourly:{time:A(k=>t0+k*3600),temperature_2m:A(()=>1),precipitation_probability:A(()=>5),precipitation:A(()=>0),weather_code:A(()=>1),is_day:A(()=>1),cloud_cover:A(k=>k>=30&&k<34?10:90)},
+        daily:{time:[0,1,2,3,4,5,6,7].map(i=>day0+i*86400),weather_code:Array(8).fill(1),temperature_2m_max:[0,1,2,6,1,1,1,1],temperature_2m_min:Array(8).fill(-3),precipitation_probability_max:Array(8).fill(5),sunshine_duration:su}});
+      const run=su=>{S.cache[K]={at:Date.now(),data:mk(su)};const v=view(S.cache[K].data,Date.now()/1000),d=document.createElement('div');d.innerHTML=sunnyL(p,v);return{line:d.textContent,good:sunGood(p).map(x=>x.join(': ')).join(' | ').replace(/\u00a0/g,' ')}};
+      out.a=run([0,3600,7200,21600,0,0,0,0]);out.b=run(Array(8).fill(600));out.c=run(undefined);
+      out.sol=skyList(p).filter(e=>/Nej(kratší|delší) den/.test(e.ti)).map(e=>e.d+' '+e.ti+' '+e.tx.replace(/\u00a0/g,' '));
+      if(old)S.cache[K]=old;else delete S.cache[K];return out}""")
+    assert N(S_["a"]["line"]).startswith("Nejvíc slunce") and "asi 6 h" in N(S_["a"]["line"]) and S_["b"]["line"] == S_["c"]["line"] == "", S_
+    assert all(t in N(S_["a"]["good"]) for t in ("Nejbližší jasno: ", "Nejvíc slunce: ", "Za týden: Dohromady asi 9 hodin", "Oteplí se: ", "Sucho: ", "Den se prodlužuje: ", "Delší večery: ", "po 17:00")) and "Nejvíc slunce" not in N(S_["c"]["good"]), S_
+    assert len(S_["sol"]) == 2 and N(S_["sol"][0]).startswith("2026-12-21 Nejkratší den v roce Světlo 8 h") and N(S_["sol"][1]).startswith("2027-06-21 Nejdelší den v roce Světlo 16 h"), S_
     # Slunce: časy proti nezávislému výpočtu (NOAA vzorec), místo v hodinách, posouvání dnů i se vloženými políčky
     import math
     def noaa(d, lat, lon, up):
