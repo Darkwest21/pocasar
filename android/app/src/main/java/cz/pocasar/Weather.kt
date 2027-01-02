@@ -14,7 +14,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 class DayRow(val name: String, val kind: String, val max: String, val min: String)
-class Now(val temp: String, val kind: String, val rain: String, val note: String, val days: List<DayRow>)
+class Now(val temp: String, val kind: String, val rain: String, val note: String, val days: List<DayRow>, val warn: String = "")
 
 /* Data z Open-Meteo. Poslední odpověď je uložená, widget z ní umí kreslit i bez internetu. */
 object Weather {
@@ -23,8 +23,8 @@ object Weather {
 
     fun url(lat: String, lon: String, src: String) = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
         "&current=temperature_2m,apparent_temperature,weather_code,is_day" +
-        "&hourly=temperature_2m,precipitation_probability,weather_code,is_day,wind_gusts_10m,cloud_cover" +
-        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+        "&hourly=temperature_2m,precipitation_probability,precipitation,snowfall,weather_code,is_day,wind_gusts_10m,cloud_cover" +
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunshine_duration" +
         "&timezone=auto&timeformat=unixtime&forecast_days=15" +
         (if (src.isEmpty()) "" else "&models=best_match,$src")
 
@@ -63,8 +63,8 @@ object Weather {
         }
         return JSONObject().put("utc_offset_seconds", j.optLong("utc_offset_seconds", 0L)).put("timezone", j.getString("timezone"))
             .put("current", j.getJSONObject("current"))
-            .put("hourly", mix("hourly", listOf("temperature_2m", "precipitation_probability", "weather_code", "is_day", "wind_gusts_10m", "cloud_cover")))
-            .put("daily", mix("daily", listOf("weather_code", "temperature_2m_max", "temperature_2m_min", "precipitation_probability_max")))
+            .put("hourly", mix("hourly", listOf("temperature_2m", "precipitation_probability", "precipitation", "snowfall", "weather_code", "is_day", "wind_gusts_10m", "cloud_cover")))
+            .put("daily", mix("daily", listOf("weather_code", "temperature_2m_max", "temperature_2m_min", "precipitation_probability_max", "sunshine_duration")))
             .toString()
     }
 
@@ -179,6 +179,23 @@ object Weather {
     private fun deg(v: Double): String = if (v.isNaN()) "–" else v.roundToInt().toString().replace('-', '−') + "°"
     private fun num(a: JSONArray, i: Int): Double = if (i < 0 || i >= a.length() || a.isNull(i)) Double.NaN else a.optDouble(i)
 
+    /* co pro widget hrozí v příštích 12 hodinách: ledovka, jinak sníh v cm; i = právě běžící hodina */
+    fun warn(h: JSONObject, i: Int): String {
+        val temp = h.getJSONArray("temperature_2m")
+        val code = h.getJSONArray("weather_code")
+        val mm = h.optJSONArray("precipitation")
+        val sn = h.optJSONArray("snowfall")
+        var cm = 0.0
+        for (k in i until minOf(i + 12, temp.length() - 1)) {
+            val s = if (sn == null) Double.NaN else num(sn, k + 1)
+            if (!s.isNaN()) cm += s
+            val wet = mm != null && num(mm, k + 1) >= 0.1
+            if (code.optInt(k + 1, 0) in listOf(56, 57, 66, 67) || (wet && num(temp, k) <= 0.5 && !s.isNaN() && s < 0.05)) return "pozor, ledovka"
+        }
+        if (cm < 0.5) return ""
+        return "sníh asi " + (if (cm < 9.95) String.format(Locale.ROOT, "%.1f", cm).replace('.', ',') else cm.roundToInt().toString()) + " cm"
+    }
+
     fun view(c: Context, nowMs: Long = System.currentTimeMillis()): Now? {
         val raw = prefs(c).getString("data", null) ?: return null
         return try {
@@ -224,7 +241,7 @@ object Weather {
                 r.isNaN() -> "– %"
                 else -> String.format(Locale.ROOT, "%d %%", r.roundToInt())
             }
-            Now(deg(temp), live, rain, note, days)
+            Now(deg(temp), live, rain, note, days, warn(h, i))
         } catch (e: Exception) {
             Log.add(c, "widget: data nejdou přečíst: " + e)
             null

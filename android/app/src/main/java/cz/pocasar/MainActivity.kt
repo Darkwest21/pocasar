@@ -144,11 +144,11 @@ class MainActivity : Activity() {
 
         /* ranní upozornění: co hlídat, čas v minutách od půlnoci, hranice srážek v % a nárazů větru v km/h */
         @JavascriptInterface
-        fun alerts(rain: Boolean, frost: Boolean, wind: Boolean, at: Int, pct: Int, gust: Int, sky: Boolean) {
+        fun alerts(rain: Boolean, frost: Boolean, wind: Boolean, at: Int, pct: Int, gust: Int, sky: Boolean, sun: Int) {
             val c = applicationContext
             val p = Weather.prefs(c)
-            val same = p.getBoolean("nRain", false) == rain && p.getBoolean("nFrost", false) == frost && p.getBoolean("nWind", false) == wind && p.getInt("nAt", -1) == at && p.getBoolean("nSky", false) == sky
-            p.edit().putBoolean("nRain", rain).putBoolean("nFrost", frost).putBoolean("nWind", wind).putBoolean("nSky", sky).putInt("nGust", gust).putInt("nAt", at.coerceIn(0, 1439)).putInt("nPct", pct).commit()
+            val same = p.getBoolean("nRain", false) == rain && p.getBoolean("nFrost", false) == frost && p.getBoolean("nWind", false) == wind && p.getInt("nAt", -1) == at && p.getBoolean("nSky", false) == sky && p.getInt("nSun", 0) == sun
+            p.edit().putBoolean("nRain", rain).putBoolean("nFrost", frost).putBoolean("nWind", wind).putBoolean("nSky", sky).putInt("nGust", gust).putInt("nAt", at.coerceIn(0, 1439)).putInt("nPct", pct).putInt("nSun", sun.coerceIn(0, 15)).commit()
             Alerts.schedule(c, !same)
         }
 
@@ -174,7 +174,9 @@ class MainActivity : Activity() {
         fun testAlert() {
             try {
                 val t = Alerts.text(applicationContext, System.currentTimeMillis())
-                Alerts.show(applicationContext, t?.first ?: "Dnes nic nehrozí", t?.second ?: "Tohle je jen zkouška. Ráno by telefon mlčel.")
+                val s = Alerts.sunny(applicationContext, System.currentTimeMillis())
+                if (s != null) Alerts.show(applicationContext, s.first, s.second, 12)
+                if (t != null || s == null) Alerts.show(applicationContext, t?.first ?: "Dnes nic nehrozí", t?.second ?: "Tohle je jen zkouška. Ráno by telefon mlčel.")
             } catch (e: Exception) { Log.add(this@MainActivity, "zkouška upozornění: " + e) }
         }
 

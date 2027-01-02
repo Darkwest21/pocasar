@@ -38,6 +38,7 @@ class AlertReceiver : BroadcastReceiver() {
                 Widgets.draw(app)
                 val t = Alerts.text(app, System.currentTimeMillis())
                 if (t != null) Alerts.show(app, t.first, t.second)
+                Alerts.sunny(app, System.currentTimeMillis())?.let { Alerts.show(app, it.first, it.second, 12) }
                 if (Weather.prefs(app).getBoolean("nSky", false)) Sky.eclipse(app, System.currentTimeMillis())?.let {
                     Alerts.show(app, it.first, it.second, 10)
                     Weather.prefs(app).edit().putLong("skyDone", it.third).commit()
@@ -70,7 +71,7 @@ object Alerts {
     private const val DUSK = 19 * 60
     private const val LATE = 3 * 3600_000L
 
-    fun on(c: Context) = Weather.prefs(c).let { it.getBoolean("nRain", false) || it.getBoolean("nFrost", false) || it.getBoolean("nWind", false) || it.getBoolean("nSky", false) }
+    fun on(c: Context) = Weather.prefs(c).let { it.getBoolean("nRain", false) || it.getBoolean("nFrost", false) || it.getBoolean("nWind", false) || it.getBoolean("nSky", false) || it.getInt("nSun", 0) > 0 }
 
     fun next(now: Long, minutes: Int, zone: ZoneId): Long {
         val z = Instant.ofEpochMilli(now).atZone(zone)
@@ -162,20 +163,59 @@ object Alerts {
         return Pair(titles.joinToString(" · "), lines.joinToString("\n"))
     }
 
+    /* Hezký den: jen když má dnes slunce svítit aspoň tolik hodin, kolik si nastavil (nSun, 0 = vypnuto), a spíš nepršet. */
+    fun sunny(c: Context, nowMs: Long): Pair<String, String>? {
+        val p = Weather.prefs(c)
+        val need = p.getInt("nSun", 0)
+        if (need <= 0 || nowMs - p.getLong("at", 0L) > 12 * 3600_000L) return null
+        val j = JSONObject(p.getString("data", null) ?: return null)
+        val zone = try { ZoneId.of(j.getString("timezone")) } catch (e: Exception) { ZoneOffset.UTC }
+        val d = j.getJSONObject("daily")
+        val dt = d.getJSONArray("time")
+        val off = j.optLong("utc_offset_seconds", 0L)
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val k = (0 until dt.length()).firstOrNull { Instant.ofEpochSecond(dt.getLong(it) + off).atZone(ZoneOffset.UTC).toLocalDate() == today } ?: return null
+        val su = d.optJSONArray("sunshine_duration")?.optDouble(k) ?: return null
+        if (su.isNaN() || su < need * 3600.0 || d.getJSONArray("precipitation_probability_max").optDouble(k) >= 50) return null
+        val lines = ArrayList<String>()
+        val max = d.getJSONArray("temperature_2m_max").optDouble(k)
+        lines.add("Asi " + (su / 3600).roundToInt() + " h slunce" + (if (max.isNaN()) "" else ", až " + max.roundToInt().toString().replace('-', '−') + "°") + ".")
+        // první aspoň dvouhodinový úsek jasné oblohy za světla
+        val h = j.getJSONObject("hourly")
+        val time = h.getJSONArray("time")
+        val cloud = h.optJSONArray("cloud_cover")
+        val day = h.getJSONArray("is_day")
+        if (cloud != null) {
+            val clear = { i: Int -> day.optInt(i, 0) == 1 && !cloud.isNull(i) && cloud.optDouble(i) <= 35 && Instant.ofEpochSecond(time.getLong(i)).atZone(zone).toLocalDate() == today }
+            val hm = DateTimeFormatter.ofPattern("H:mm").withZone(zone)
+            var i = maxOf(0, Math.floorDiv(nowMs / 1000 - time.getLong(0), 3600L).toInt())
+            while (i < time.length()) {
+                if (clear(i)) {
+                    var e = i
+                    while (e + 1 < time.length() && clear(e + 1)) e++
+                    if (e > i) { lines.add("Jasno od " + hm.format(Instant.ofEpochSecond(time.getLong(i))) + " do " + hm.format(Instant.ofEpochSecond(time.getLong(e))) + "."); break }
+                    i = e
+                }
+                i++
+            }
+        }
+        return Pair("Dnes bude hezky, běž ven ☀️", lines.joinToString(" "))
+    }
+
     fun show(c: Context, title: String, body: String, id: Int = 7) {
         val nm = c.getSystemService(NotificationManager::class.java) ?: return
         // bez čísla u ikonky; u už založeného kanálu to Android změnit nedovolí, proto nové kanály a staré pryč
         nm.deleteNotificationChannel("rano")
         nm.deleteNotificationChannel("upd")
-        val sky = id >= 10
-        val ch = if (sky) "obloha" else if (id == 9) "upd2" else "rano2"
-        val channel = NotificationChannel(ch, if (sky) "Zatmění a polární záře" else if (id == 9) "Aktualizace" else "Ranní upozornění", NotificationManager.IMPORTANCE_DEFAULT)
+        val sky = id == 10 || id == 11
+        val ch = if (id == 12) "hezky" else if (sky) "obloha" else if (id == 9) "upd2" else "rano2"
+        val channel = NotificationChannel(ch, if (id == 12) "Hezké dny" else if (sky) "Zatmění a polární záře" else if (id == 9) "Aktualizace" else "Ranní upozornění", NotificationManager.IMPORTANCE_DEFAULT)
         channel.setShowBadge(false)
         nm.createNotificationChannel(channel)
         val open = PendingIntent.getActivity(c, 8,
             Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        nm.notify(id, Notification.Builder(c, ch).setSmallIcon(if (sky) R.drawable.wd_moon else R.drawable.wd_rain).setColor(0xFF35624F.toInt())
+        nm.notify(id, Notification.Builder(c, ch).setSmallIcon(if (id == 12) R.drawable.wd_sun else if (sky) R.drawable.wd_moon else R.drawable.wd_rain).setColor(0xFF35624F.toInt())
             .setContentTitle(title).setContentText(body.replace("\n", " ")).setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(open).setAutoCancel(true).build())
     }

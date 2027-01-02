@@ -80,7 +80,8 @@ textarea{width:100%;height:46vh;border-radius:16px;border:1.5px solid var(--ln);
 <script>
 "use strict";
 const APP=window.PocasarApp||null,GH="Darkwest21/pocasar";
-const CHLOG=[["30","2. 1. 2027",["Sluníčko na Obloze: kdy bude jasno, kolik bude slunce a jak se prodlužují dny","Nejbližší nejkratší a nejdelší den v roce","Na úvodu řádek, který den bude nejvíc slunce"]],
+const CHLOG=[["31","2. 1. 2027",["Nové ranní upozornění „Dnes bude hezky“, zapíná se v Ranním upozornění","Widget na ploše ukáže, že bude sněžit nebo hrozí ledovka"]],
+["30","2. 1. 2027",["Sluníčko na Obloze: kdy bude jasno, kolik bude slunce a jak se prodlužují dny","Nejbližší nejkratší a nejdelší den v roce","Na úvodu řádek, který den bude nejvíc slunce"]],
 ["29","1. 1. 2027",["Je vidět, jestli bude pršet, nebo sněžit: v zimě řádek v kartě Srážky a kapka nebo vločka v porovnání zdrojů","Sníh se píše v centimetrech, u mrznoucího deště upozornění na ledovku"]],
 ["28","30. 12. 2026",["Na Obloze přelety vesmírné stanice ISS: kdy a kam koukat"]],
 ["27","30. 12. 2026",["Obloha ukazuje jen nejbližší 3 měsíce, z pozdějších věcí jen velká zatmění","Nově planety, Měsíc u planet, roční doby, změna času, duha, jinovatka, mlha a dobré noci na hvězdy"]],
@@ -331,7 +332,7 @@ window.pocLoc=o=>{const w=locWait;locWait=false;locQ=0;if(o.err){L("poloha: "+o.
   const i=addPlace(o.lat,o.lon,o.name||NOPL,true);if(i<0)return;const q=S.places[i];q.at=at;if(o.name){const ch=q.name!==o.name;q.name=o.name;delete q.near;if(ch&&i===S.main)push()}else if(q.name===NOPL)nearName(q);save();if(w){S.sel=i;save();if(scr==="place")go("home")}else redraw();auto(S.places[i])};
 /* ---------- ranní upozornění ---------- */
 const hm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
-const alerts=()=>{save();if(APP)APP.alerts(!!S.nRain,!!S.nFrost,!!S.nWind,S.nAt,S.nPct,S.nGust,!!S.nSky)};
+const alerts=()=>{save();if(APP)APP.alerts(!!S.nRain,!!S.nFrost,!!S.nWind,S.nAt,S.nPct,S.nGust,!!S.nSky,S.nSun?S.nSunH||5:0)};
 const notifOk=()=>!APP||APP.notifOk();
 window.pocNotif=()=>{if(scr==="al"||scr==="set")draw()};
 /* ---------- aktualizace, stejně jako Receptář a Grafář ---------- */
@@ -611,6 +612,7 @@ al(){return head("Ranní upozornění","set")+`${notifOk()?"":`<section class="c
   <section class="card box" style="gap:4px"><label class="chk"><input type="checkbox" id="nr" ${S.nRain?"checked":""}>Srážky během dne</label><label class="chk"><input type="checkbox" id="nw" ${S.nWind?"checked":""}>Silný vítr během dne</label><label class="chk"><input type="checkbox" id="nf" ${S.nFrost?"checked":""}>Mráz a náledí (24 hodin dopředu)</label><label class="chk" style="justify-content:space-between">Čas<input type="time" id="nt" value="${hm(S.nAt)}"></label></section>
   <h2>Srážky hlásit od</h2><div class="card" style="padding:8px">${seg("np",S.nPct,[[30,"30 %"],[50,"50 %"],[70,"70 %"]])}</div>
   <h2>Vítr hlásit od</h2><div class="card" style="padding:8px">${seg("ng",S.nGust,[[40,"40 km/h"],[50,"50 km/h"],[65,"65 km/h"]])}</div>
+  <h2>Hezký den</h2><section class="card box" style="gap:4px"><label class="chk"><input type="checkbox" id="nh" ${S.nSun?"checked":""}>Napsat, že dnes bude hezky</label>${S.nSun?`<p class="s mu">Aspoň tolik hodin slunce:</p>${seg("nsh",S.nSunH||5,[[3,"3 h"],[5,"5 h"],[8,"8 h"]])}`:""}<p class="s mu">Přijde ve stejný čas jako ranní upozornění. Stáhne se jen jednou, baterku to skoro nežere.</p></section>
   <h2>Obloha</h2><section class="card box" style="gap:4px"><label class="chk"><input type="checkbox" id="ns" ${S.nSky?"checked":""}>Zatmění a polární záře</label><p class="s mu">Zatmění hlásím ráno. Polární záři v 19:00, jen když má u tebe šanci a nemá být zataženo.</p></section>
   <button class="btn gh" data-a="ntest">Vyzkoušet teď</button><p class="s mu">Když nic nehrozí, nic nepřijde. Upozornění se může o pár minut opozdit, Android tím šetří baterii.</p>`},
 log(){return head("Co je nového","set")+CHLOG.map(([v,d,a])=>`<section class="card box"><b>Verze ${v} <span class="mu" style="font-weight:400">${d}</span></b>${a.map(x=>`<p>${esc(x)}</p>`).join("")}</section>`).join("")},
@@ -719,11 +721,11 @@ const A={load:()=>{const p=P(),n=left(p);if(n&&!loading.has(key(p)))toast(errs[k
 A.rz=v=>{rzoom(+v);rdraw()};A.rme=()=>{rme(Math.max(R.z,rsize()[0]/220));rdraw()};A.rplay=()=>{if(R.play){rstop();radUi()}else{R.touched=true;if(R.i===R.fr.length-1)R.i=-1;R.play=setTimeout(rtick,0)}};A.rload=()=>radLoad(1);
 document.addEventListener("input",e=>{if(e.target.id==="rr"){rstop();R.touched=true;R.i=+e.target.value;radUi()}});window.addEventListener("resize",()=>rdraw());
 A.ro=v=>{S.rOff=+v;save();if(APP)APP.rainAt(S.rOff);draw()};A.ctab=v=>{CM.tab=v;CM.err="";draw();cmpGo()};A.cper=v=>{CM.per=+v;CM.err="";draw();accLoad()};A.clead=v=>{CM.lead=+v;draw()};A.cmode=v=>{CM.fm=v;draw()};A.cacc=()=>{CM.tab="a";go("cmp")};A.cday=v=>{dsel=v===ymdOf()?"":v;draw()};A.cagain=()=>{CM.err="";draw();cmpGo()};
-A.np=v=>{S.nPct=+v;alerts();draw()};A.ng=v=>{S.nGust=+v;alerts();draw()};A.nset=()=>{if(APP)APP.openNotif()};A.ntest=()=>{if(!APP)return toast("Upozornění fungují jen v appce v telefonu.");if(!C(S.places[S.main]).data)return toast("Nejdřív vyber místo.");APP.testAlert();toast("Posláno, koukni do lišty.")};
+A.np=v=>{S.nPct=+v;alerts();draw()};A.ng=v=>{S.nGust=+v;alerts();draw()};A.nsh=v=>{S.nSunH=+v;alerts();draw()};A.nset=()=>{if(APP)APP.openNotif()};A.ntest=()=>{if(!APP)return toast("Upozornění fungují jen v appce v telefonu.");if(!C(S.places[S.main]).data)return toast("Nejdřív vyber místo.");APP.testAlert();toast("Posláno, koukni do lišty.")};
 const look=()=>{save();if(APP)APP.widgetLook(S.wLight,S.wAlpha);draw()};
 document.addEventListener("click",e=>{const b=e.target.closest("[data-go],[data-a]");if(!b||b.disabled)return;if(b.dataset.go)go(b.dataset.go);else A[b.dataset.a](b.dataset.v)});
 document.addEventListener("change",e=>{const t=e.target,on=t.checked?1:0;if(t.dataset.src!==undefined){const k=t.dataset.src;S.src=k?SRC.map(x=>x[0]).filter(x=>x===k?on:S.src.includes(x)):[];save();draw();return}if(t.id==="ua"){S.updAuto=on;save()}
-  const nk={nr:"nRain",nf:"nFrost",nw:"nWind",ns:"nSky"}[t.id];if(nk){S[nk]=on;alerts();if(on&&APP&&!APP.notifOk())APP.askNotif()}
+  const nk={nr:"nRain",nf:"nFrost",nw:"nWind",ns:"nSky",nh:"nSun"}[t.id];if(nk){S[nk]=on;alerts();if(nk==="nSun")draw();if(on&&APP&&!APP.notifOk())APP.askNotif()}
   if(t.id==="nt"&&/^\d\d:\d\d/.test(t.value)){S.nAt=+t.value.slice(0,2)*60+ +t.value.slice(3,5);alerts()}});
 document.addEventListener("submit",e=>{e.preventDefault();clearTimeout(sT);const q=$("#q");q.blur();srch(q.value)});
 /* hledá se už při psaní, dotaz jde ven až po krátké pauze */

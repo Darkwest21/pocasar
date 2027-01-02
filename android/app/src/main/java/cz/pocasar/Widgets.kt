@@ -81,7 +81,10 @@ object Widgets {
                 v.setTextColor(R.id.note, mute)
                 v.setTextViewText(R.id.temp, now?.temp ?: "–")
                 v.setTextViewText(R.id.rain, now?.rain ?: "– %")
-                v.setTextViewText(R.id.note, if (now == null) "otevři Počasář" else if (place.isEmpty()) now.note else now.note + " · " + place)
+                val base = if (now == null) "otevři Počasář" else if (place.isEmpty()) now.note else now.note + " · " + place
+                val warn = now?.warn ?: ""
+                // místo jen na jeden řádek (ať se nic neuřízne): varování nahradí „za hodinu“
+                v.setTextViewText(R.id.note, if (warn.isEmpty()) base else if (place.isEmpty() || layout == R.layout.widget_strip) warn else "$warn · $place")
                 v.setImageViewResource(R.id.icon, icon(now?.kind ?: "cloud", light))
                 if (layout == R.layout.widget_big) {
                     v.setInt(R.id.line, "setBackgroundColor", Color.parseColor(if (light) "#C5CDC1" else "#33403A"))

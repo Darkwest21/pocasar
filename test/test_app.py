@@ -431,9 +431,11 @@ with sync_playwright() as p:
     assert "mimo dosah" in g.evaluate("(()=>{const o=S.places;S.places=[{lat:40,lon:10,name:'Řím'}];const t=radText();S.places=o;return t})()")
     g.evaluate("pocBack()"); assert g.is_visible(".hero"); g.evaluate("go('set')")
     # ranní upozornění
-    assert g.evaluate("JSON.stringify(CALLS.find(c=>c[0]==='alerts'))") == '["alerts",true,true,true,390,50,50,true]'
+    assert g.evaluate("JSON.stringify(CALLS.find(c=>c[0]==='alerts'))") == '["alerts",true,true,true,390,50,50,true,0]'
     g.click("text=Ranní upozornění"); g.fill("#nt", "05:45"); g.click("text=70 %"); g.click("text=65 km/h"); g.uncheck("#nf"); shot("8-alerts")
-    assert g.evaluate("JSON.stringify(CALLS.filter(c=>c[0]==='alerts').pop())") == '["alerts",true,false,true,345,70,65,true]'
+    assert g.evaluate("JSON.stringify(CALLS.filter(c=>c[0]==='alerts').pop())") == '["alerts",true,false,true,345,70,65,true,0]'
+    last = lambda: g.evaluate("JSON.stringify(CALLS.filter(c=>c[0]==='alerts').pop().slice(8))")
+    g.check("#nh"); assert last() == "[5]"; g.click("text=8 h"); assert last() == "[8]"; shot("8b-hezky"); g.uncheck("#nh"); assert last() == "[0]"
     g.click("text=Vyzkoušet teď"); assert g.evaluate("CALLS.some(c=>c[0]==='testAlert')"); g.evaluate("pocBack()"); assert "srážky, vítr v 05:45" in T()
     # aktualizace
     g.clock.run_for(61000); g.click("[aria-label='Zkontrolovat aktualizaci']"); g.wait_for_selector("text=Máš nejnovější verzi")
